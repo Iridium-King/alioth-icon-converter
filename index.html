@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ALIOTH Icon Converter</title>
+    <link rel="icon" href="ICONOS/ALIOTH ICON CONVERTER 2.ico">
+    <link rel="stylesheet" href="CSS/styles.css">
+    <style>
+        .crop-handle {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: #10b981;
+            border: 1px solid #fff;
+            border-radius: 2px;
+            box-sizing: border-box;
+            z-index: 10;
+        }
+        #cropOverlay { box-sizing: border-box; cursor: move; }
+    </style>
+</head>
+<body>
+    <!-- HEADER -->
+    <div class="header">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">A</span><div><strong>ALIOTH</strong><span>Icon Converter</span></div></div>
+
+        <div class="header-center">
+            <div class="history-controls" id="historyControls">
+                <button class="history-btn" id="btnUndoMain" title="Deshacer (Ctrl+Z)" disabled>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 7v6h6" />
+                        <path d="M21 17a9 9 0 00-9-9 9 9 0 00-6 2.3L3 13" />
+                    </svg>
+                </button>
+                <button class="history-btn" id="btnRedoMain" title="Rehacer (Ctrl+Y)" disabled>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 7v6h-6" />
+                        <path d="M3 17a9 9 0 019-9 9 9 0 016 2.3l3 2.7" />
+                    </svg>
+                </button>
+            </div>
+            <span class="local-badge">Edición local</span>
+        </div>
+
+        <div class="header-actions">
+            <button class="action-btn settings-entry" id="btnSettings" data-icon="settings" title="Configuración y API keys">Configuración</button>
+            <button class="action-btn" id="btnLoadImage">Cargar imagen</button>
+            <button class="action-btn" id="btnOpenProject">Abrir proyecto</button>
+            <button class="action-btn" id="btnSaveProject" disabled>Guardar proyecto</button>
+            <input type="file" id="projectInput" accept=".json,.alioth" hidden>
+            <div id="quickSizesHeader" class="quick-sizes-header hidden" style="display: flex; gap: 5px; align-items: center; margin-right: 10px; border-right: 1px solid rgba(255,255,255,0.1); padding-right: 10px;">
+                <span style="font-size: 9px; font-weight: 700; color: #94a3b8; white-space: nowrap; letter-spacing: 0.05em; margin-right: 2px;">TAMAÑOS:</span>
+                <button class="ribbon-btn" id="selectAllHeader" style="font-size: 9px; padding: 2px 6px;">Todas</button>
+                <button class="ribbon-btn" id="selectHDHeader" style="font-size: 9px; padding: 2px 6px;">HD</button>
+                <button class="ribbon-btn" id="select1024Header" style="font-size: 9px; padding: 2px 6px;">1024</button>
+            </div>
+            <button class="btn-download hidden" id="btnDownload">Descargar</button>
+            <button class="btn-close" id="btnClose" title="Crear un nuevo icono">Nuevo</button>
+        </div>
+    </div>
+
+    <!-- ═══ APP LAYOUT: SIDEBAR + MAIN ═══ -->
+    <div class="app-layout">
+
+    <!-- LEFT SIDEBAR -->
+    <div class="left-sidebar" id="leftSidebar">
+        <div class="sidebar-tabs" id="headerTabs">
+            <button class="header-tab active" data-sidebar="inicio">Editar</button>
+            <button class="header-tab" data-sidebar="efectos">Efectos</button>
+            <button class="header-tab" data-sidebar="exportar">Exportar</button>
+        </div>
+        <div class="sidebar-scroll">
+
+            <!-- ══ PANEL: INICIO ══ -->
+            <div class="sidebar-panel active" id="sidebar-inicio">
+                <!-- Capas -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">📋 Capas</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="btnDuplicateLayer">📋 Duplicar Capa</button>
+                            <button class="sb-btn" id="btnMergeLayers">⬇ Aplanar Capas</button>
+                        </div>
+                        <div class="sb-row">
+                            <label>Opacidad:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="layerOpacity" min="0" max="100" value="100" style="width:100%;">
+                                <span id="layerOpacityVal" class="slider-tooltip">100</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Imagen -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">✂️ Imagen</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="btnCrop">✂️ Recortar Imagen</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Eliminar Fondo -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🖌️ Fondo</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="btnBgRemoval">🖌️ Eliminar Fondo</button>
+                        </div>
+                        <div class="sb-check-row">
+                            <label><input type="checkbox" id="transparentBg" checked> Exportar con transparencia</label>
+                        </div>
+                        <div class="sb-row" id="exportBgRow" hidden>
+                            <label for="exportBackground">Fondo:</label><input type="color" id="exportBackground" value="#ffffff">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Texto -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">📝 Texto</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="btnAddText">📝 Insertar Texto</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Transformar -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🔄 Transformar</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="rotateLeft" title="Girar 90° izquierda">↶ Girar 90°</button>
+                            <button class="sb-btn" id="rotateRight" title="Girar 90° derecha">↷ Girar 90°</button>
+                        </div>
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="flipH">↔ Voltear H</button>
+                            <button class="sb-btn" id="flipV">↕ Voltear V</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Overlay -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🎭 Capa Overlay</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <input type="file" id="overlayInput" accept="image/*" style="display: none;">
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="btnSelectOverlay">🎭 Cargar Overlay</button>
+                            <button class="sb-btn" id="removeOverlay" style="display:none;">❌ Quitar Overlay</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ajustes de Imagen -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🔆 Ajustes de Imagen</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-row">
+                            <label>Brillo:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="brightness" min="-100" max="100" value="0" style="width:100%;">
+                                <span id="brightnessVal" class="slider-tooltip">0</span>
+                            </div>
+                        </div>
+                        <div class="sb-row">
+                            <label>Contraste:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="contrast" min="-100" max="100" value="0" style="width:100%;">
+                                <span id="contrastVal" class="slider-tooltip">0</span>
+                            </div>
+                        </div>
+                        <div class="sb-row">
+                            <label>Saturación:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="saturation" min="-100" max="100" value="0" style="width:100%;">
+                                <span id="saturationVal" class="slider-tooltip">0</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Margen y Esquinas -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">📐 Margen y Esquinas</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-row">
+                            <label>Margen:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="padding" min="0" max="50" value="0" style="width:100%;">
+                                <span id="paddingVal" class="slider-tooltip">0</span>
+                            </div>
+                        </div>
+                        <div class="sb-row">
+                            <label>Esquinas:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="roundCorners" min="0" max="50" value="0" style="width:100%;">
+                                <span id="roundVal" class="slider-tooltip">0</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Borde -->
+                <div class="sb-group">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🔳 Borde</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-check-row">
+                            <label><input type="checkbox" id="enableBorder"> Activo</label>
+                        </div>
+                        <div class="sb-row">
+                            <label>Grosor:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="borderWidth" min="1" max="50" value="5" style="width:100%;">
+                                <span id="borderWidthVal" class="slider-tooltip">5</span>
+                            </div>
+                        </div>
+                        <div class="sb-row">
+                            <label>Color:</label>
+                            <input type="color" id="borderColor" value="#000000" style="width: 32px; height: 22px; padding: 0; border-radius: 4px;">
+                        </div>
+                        <div class="sb-row">
+                            <label>Estilo:</label>
+                            <select id="borderStyle" style="flex:1; font-size:10.5px; padding:3px 6px; background:rgba(51,65,85,0.9); color:#cbd5e1; border:1px solid #475569; border-radius:6px;">
+                                <option value="solid">Sólido</option>
+                                <option value="dashed">Discontinuo</option>
+                                <option value="dotted">Punteado</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sombra -->
+                <div class="sb-group">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🌑 Sombra</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-check-row">
+                            <label><input type="checkbox" id="enableShadow"> Activo</label>
+                        </div>
+                        <div class="sb-row">
+                            <label>Desp. X:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="shadowX" min="-50" max="50" value="5" style="width:100%;">
+                                <span id="shadowXVal" class="slider-tooltip">5</span>
+                            </div>
+                        </div>
+                        <div class="sb-row">
+                            <label>Desp. Y:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="shadowY" min="-50" max="50" value="5" style="width:100%;">
+                                <span id="shadowYVal" class="slider-tooltip">5</span>
+                            </div>
+                        </div>
+                        <div class="sb-row">
+                            <label>Difuminado:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="shadowBlur" min="0" max="50" value="10" style="width:100%;">
+                                <span id="shadowBlurVal" class="slider-tooltip">10</span>
+                            </div>
+                        </div>
+                        <div class="sb-row">
+                            <label>Color:</label>
+                            <input type="color" id="shadowColor" value="#000000" style="width: 32px; height: 22px; padding: 0; border-radius: 4px;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══ PANEL: EFECTOS ══ -->
+            <div class="sidebar-panel" id="sidebar-efectos">
+                <!-- Selección y Opacidad -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🪄 Selección y Opacidad</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="btnAreaSelector">🪄 Seleccionar Área</button>
+                        </div>
+                        <div class="sb-row">
+                            <label>Opacidad:</label>
+                            <div class="slider-container" style="flex:1;">
+                                <input type="range" id="effectOpacity" min="0" max="100" value="100" style="width:100%;">
+                                <span id="effectOpacityVal" class="slider-tooltip">100</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filtros de Color -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🎨 Filtros de Color</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-effect-grid">
+                            <button class="sb-btn" id="grayscale">⚪ Escala de Grises</button>
+                            <button class="sb-btn" id="sepia">🟫 Sepia</button>
+                            <button class="sb-btn" id="invert">🔄 Invertir Colores</button>
+                            <button class="sb-btn" id="effectSaturate">🌈 Saturar</button>
+                            <button class="sb-btn" id="effectHueRotate">🎨 Cambiar Tono</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Desenfoque & Nitidez -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🌫️ Desenfoque y Nitidez</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-effect-grid">
+                            <button class="sb-btn" id="effectBlur">🌫️ Desenfoque</button>
+                            <button class="sb-btn" id="effectSharpen">🔪 Nitidez</button>
+                            <button class="sb-btn" id="effectEdgeDetect">📐 Detectar Bordes</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Degradados & Estilos -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🌈 Degradados y Estilos</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-effect-grid">
+                            <button class="sb-btn" id="effectGradient2">🌈 Degradado Bicolor</button>
+                            <button class="sb-btn" id="effectGradientRadial">💫 Degradado Radial</button>
+                            <button class="sb-btn" id="effectGlass">💎 Cristalizado</button>
+                            <button class="sb-btn" id="effectNeon">✨ Neón</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3D & Creativos -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">📦 3D y Creativos</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-effect-grid">
+                            <button class="sb-btn" id="effect3DExtrude">📦 Extrusión 3D</button>
+                            <button class="sb-btn" id="effect3DIsometric">🎲 Isométrica</button>
+                            <button class="sb-btn" id="effect3DShadow">🌓 Sombra 3D</button>
+                            <button class="sb-btn" id="effectGlitch">⚡ Glitch</button>
+                            <button class="sb-btn" id="effectPixelate">🟦 Pixelar</button>
+                            <button class="sb-btn" id="effectChrome">🎨 Cromo</button>
+                            <button class="sb-btn" id="effectOutline">🔳 Contorno</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Máscaras de Formas -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">⭕ Máscaras de Formas</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-effect-grid">
+                            <button class="sb-btn" id="shapeCircle">⭕ Círculo</button>
+                            <button class="sb-btn" id="shapeRoundSquare">▢ Cuadrado</button>
+                            <button class="sb-btn" id="shapeHexagon">⬡ Hexágono</button>
+                            <button class="sb-btn" id="shapeShield">🛡️ Escudo</button>
+                            <button class="sb-btn" id="shapeIOS" title="Squircle iOS">🍎 iOS</button>
+                            <button class="sb-btn" id="shapeAndroid" title="Android Adaptive">🤖 Android</button>
+                            <button class="sb-btn" id="shapeWinTile" title="Windows Tile">🪟 Windows</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Estilos macOS -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">🍎 Estilos macOS</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-effect-grid">
+                            <button class="sb-btn" id="macBigSur" title="macOS Big Sur">🍎 Big Sur</button>
+                            <button class="sb-btn" id="macFolder" title="Carpeta macOS">📂 Carpeta</button>
+                            <button class="sb-btn" id="macDock" title="Reflejo Dock">🖥️ Dock</button>
+                            <button class="sb-btn" id="macSonoma" title="macOS Sonoma">🏔️ Sonoma</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ══ PANEL: EXPORTAR ══ -->
+            <div class="sidebar-panel" id="sidebar-exportar">
+                <div class="sb-group open">
+                    <div class="sb-group-header"><span class="sb-group-title">Preparar descarga</span></div>
+                    <div class="sb-group-body">
+                        <label class="field-label" for="exportName">Nombre del archivo</label>
+                        <input id="exportName" class="text-field" type="text" value="icono" maxlength="100" spellcheck="false">
+                        <label class="field-label" for="exportProfile">Perfil de exportación</label>
+                        <select id="exportProfile" class="text-field">
+                            <option value="windows">Windows · ICO</option><option value="web">Web · PNG</option>
+                            <option value="hd">Alta resolución · PNG + WebP</option><option value="custom">Personalizado</option>
+                        </select>
+                        <label class="zip-choice"><input type="checkbox" id="exportZIP" checked> Reunir en un ZIP</label>
+                        <p class="field-hint" id="exportSummary" aria-live="polite"></p>
+                        <button class="primary-btn" id="btnExportPanel" disabled>Descargar iconos</button>
+                        <button class="action-btn" id="btnBatch" data-icon="layers">Procesar varias imágenes</button>
+                        <p class="field-hint">ICO admite hasta 256 px. PNG y WebP admiten todos los tamaños.</p>
+                    </div>
+                </div>
+                <!-- Formatos -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">📦 Formatos de Salida</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-check-row">
+                            <label><input type="checkbox" id="exportICO" checked> ICO <span class="format-hint">Windows</span></label>
+                        </div>
+                        <div class="sb-check-row">
+                            <label><input type="checkbox" id="exportPNG"> PNG <span class="format-hint">Sin pérdida</span></label>
+                        </div>
+                        <div class="sb-check-row">
+                            <label><input type="checkbox" id="exportWebP"> WebP <span class="format-hint">Web</span></label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tamaños -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">📏 Tamaños</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-btn-row" id="quickSizes">
+                            <button class="sb-btn" id="selectAll">Todas</button>
+                            <button class="sb-btn" id="selectHD">HD</button>
+                            <button class="sb-btn" id="select1024">1024</button>
+                        </div>
+                        <div class="sb-sizes-grid" id="checkboxContainer"></div>
+                    </div>
+                </div>
+
+                <!-- Presets -->
+                <div class="sb-group open">
+                    <div class="sb-group-header" onclick="this.parentElement.classList.toggle('open')">
+                        <span class="sb-group-title">💾 Ajustes guardados</span>
+                        <svg class="sb-group-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                    </div>
+                    <div class="sb-group-body">
+                        <div class="sb-btn-row">
+                            <button class="sb-btn" id="savePreset">💾 Guardar</button>
+                            <button class="sb-btn" id="deletePreset">🗑️ Eliminar</button>
+                        </div>
+                        <div class="sb-row">
+                            <select id="presetList" style="flex:1; font-size:11px; padding:4px 8px; background:rgba(51,65,85,0.9); color:#cbd5e1; border:1px solid #475569; border-radius:6px;">
+                                <option value="">-- Cargar Preset --</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div><!-- /.sidebar-scroll -->
+    </div><!-- /.left-sidebar -->
+
+    <!-- SIDEBAR RESIZE HANDLE -->
+    <div class="sidebar-resize-handle" id="sidebarResizeHandle"></div>
+
+    <!-- MAIN CONTAINER -->
+    <div class="main-container" style="position:relative;">
+        <div class="workspace-toolbar">
+            <nav class="workflow-steps" aria-label="Flujo de trabajo">
+                <button id="stepLoad" class="workflow-step active"><span>1</span> Cargar</button>
+                <button id="stepEdit" class="workflow-step" disabled><span>2</span> Editar</button>
+                <button id="stepExport" class="workflow-step" disabled><span>3</span> Exportar</button>
+            </nav>
+            <button class="action-btn" id="btnSearchIcons">Iconos e IA</button>
+        </div>
+        <!-- DROPZONE FULLSCREEN -->
+        <div class="dropzone-fullscreen" id="dropzoneFullscreen">
+            <div class="dropzone-box" id="dropzoneBox" role="button" tabindex="0" aria-label="Seleccionar una imagen">
+                <svg class="upload-illustration" width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true"><rect x="10" y="9" width="44" height="46" rx="12" stroke="currentColor" stroke-width="2"/><path d="M17 43l11-12 8 8 7-7 5 7M32 8v17m-6-6 6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="eyebrow">TU PRÓXIMO ICONO EMPIEZA AQUÍ</span>
+                <h1 class="dropzone-text">Una imagen. Todos tus iconos.</h1>
+                <p class="welcome-description">Arrastra una imagen, pégala con Ctrl+V o selecciónala para comenzar.</p>
+                <span class="primary-btn upload-cta">Seleccionar imagen <span aria-hidden="true">↗</span></span>
+                <p class="field-hint">PNG, JPG, WebP, SVG, BMP e ICO · hasta 25 MB</p>
+            </div>
+            <div class="welcome-alternatives"><button class="action-btn" id="btnWelcomeSearch">Buscar un icono</button><button class="action-btn" id="btnWelcomeCreate" data-icon="sparkles">Crear con IA</button><button class="action-btn" id="btnWelcomeProject">Retomar un proyecto</button><button class="action-btn" id="btnWelcomeBatch" data-icon="layers">Procesar varias imágenes</button></div>
+            <button class="welcome-api-link" id="btnWelcomeSettings" data-icon="key">Agregar API keys</button>
+            <div class="welcome-features"><span>Capas y efectos</span><span>Transparencia</span><span>ICO · PNG · WebP · ZIP</span></div>
+            <input type="file" id="fileInput" accept="image/*" multiple style="display: none;">
+        </div>
+
+        <!-- PREVIEW AREA -->
+        <div class="preview-area" id="previewArea">
+            <div class="preview-heading"><div><span class="eyebrow">VISTA PREVIA</span><h2 id="imageName">Tu icono</h2><p id="imageInfo" class="field-hint"></p></div><div class="preview-tools"><button class="action-btn" id="btnActualSize" aria-pressed="false">Tamaño real</button>        <div class="bg-selector" id="bgSelector">
+            <div class="bg-selector-header">
+                <button type="button" class="bg-selector-toggle" id="bgSelectorToggle" title="Expandir / colapsar">
+                    <svg class="bg-selector-chevron" width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="2,4 6,8 10,4"/></svg>
+                </button>
+                <div class="bg-selector-title">Vista previa</div>
+            </div>
+            <div class="bg-btn-group" id="bgBtnGroup">
+                <div class="bg-btn" id="bgWhite" style="background: white; border: 1px solid #ccc;" title="Blanco"></div>
+                <div class="bg-btn" id="bgGray" style="background: #888;" title="Gris"></div>
+                <div class="bg-btn" id="bgBlack" style="background: black;" title="Negro"></div>
+                <div class="bg-btn active" id="bgChecker"
+                    style="background: repeating-conic-gradient(#ccc 0% 25%, white 0% 50%) 50% / 12px 12px;"
+                    title="Cuadros"></div>
+            </div>
+        </div>
+
+</div></div>
+            <div class="preview-grid" id="previewGrid"></div>
+
+            <!-- Controles de Zoom -->
+            <div class="zoom-controls" id="zoomControls" style="display: none;">
+                <button class="zoom-btn" id="zoomIn" title="Acercar">+</button>
+                <input type="text" class="zoom-level" id="zoomLevel" value="100%" style="width: 28px; border: none; background: transparent; color: #cbd5e1; text-align: center; font-size: 8px; font-weight: 600; outline: none; cursor: text; padding: 2px 0;">
+                <button class="zoom-btn" id="zoomOut" title="Alejar">−</button>
+                <button class="zoom-btn" id="zoomReset" title="Restablecer" style="font-size: 14px;">⟲</button>
+            </div>
+
+        </div>
+
+        <!-- DROPZONE OVERLAY (para overlay automático) -->
+        <div class="dropzone-overlay" id="dropzoneOverlay">
+            <div class="dropzone-overlay-text">🎭 Suelta para agregar como Overlay</div>
+        </div>
+    </div><!-- /.main-container -->
+
+    </div><!-- /.app-layout -->
+    <footer class="status-bar"><span id="appStatus" role="status" aria-live="polite">Carga una imagen o busca un icono para comenzar.</span><span class="keyboard-hints">Ctrl+V pegar · Ctrl+Z deshacer · Ctrl+S descargar</span></footer>
+
+    <!-- PANEL LATERAL IA -->
+    <button class="ai-panel-toggle right-panel-tab" id="aiPanelToggle" title="Iconos e inteligencia artificial" aria-controls="aiPanel" aria-expanded="false"><span aria-hidden="true">✦</span><span class="panel-tab-label">Iconos</span></button>
+
+    <div class="ai-panel" id="aiPanel">
+        <div class="panel-resize-handle" id="aiResizeHandle" role="separator" aria-orientation="vertical" aria-label="Ancho del panel de iconos" tabindex="0" title="Arrastra para cambiar el ancho. Flechas para ajustar."></div>
+        <div class="ai-panel-header">
+            <div class="ai-panel-header-text">
+                <div class="ai-panel-title">Iconos y asistente IA</div>
+                <div class="ai-panel-subtitle">Busca, crea y edita desde un mismo lugar.</div>
+            </div>
+            <div class="ai-header-actions"><button class="panel-close-btn" id="btnPanelSettings" data-icon="settings" title="API keys y configuración" aria-label="API keys y configuración"></button><button class="panel-close-btn" id="aiPanelClose" title="Cerrar panel">✕</button></div>
+        </div>
+        <div class="ai-access-notice" id="aiAccessNotice"><span id="aiConnectionLabel">Conecta un proveedor para crear con IA.</span><button id="btnAddApiKeys" data-icon="key">API keys</button></div>
+
+        <!-- TABS -->
+        <div class="panel-tabs" id="aiPanelTabs" role="tablist" aria-label="Herramientas de iconos">
+            <button class="panel-tab active" data-tab="search" type="button">Buscar</button>
+            <button class="panel-tab" data-tab="create" type="button">Crear IA</button>
+            <button class="panel-tab" data-tab="agent" type="button">Agente</button>
+            <button class="panel-tab" data-tab="favorites" type="button">Favoritos</button>
+            <button class="panel-tab" data-tab="mixer" type="button">Mezclar</button>
+            <button class="panel-tab" data-tab="providers" type="button">API keys</button>
+        </div>
+
+        <div class="ai-panel-content" style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
+            <!-- SEARCH TAB -->
+            <div class="panel-tab-content active" id="searchTab"
+                style="height: 100%; display: flex; flex-direction: column; overflow: hidden;">
+                <div class="search-bar-container" style="padding: 10px 10px 2px 10px; flex-shrink: 0;">
+                    <div class="search-bar">
+                        <div style="position:relative; flex:1; display:flex; align-items:center;">
+                            <input type="text" id="aiPrompt" class="search-input" placeholder="Buscar iconos..." style="width:100%; padding-right:32px;">
+                            <button id="btnClearSearch" onclick="clearSearchInput()" title="Limpiar búsqueda"
+                                style="display:none; position:absolute; right:8px; top:50%; transform:translateY(-50%);
+                                       background:none; border:none; cursor:pointer; color:#64748b; font-size:14px;
+                                       line-height:1; padding:2px 4px; border-radius:4px; transition:color 0.15s ease;">✕</button>
+                        </div>
+                        <button id="btnGenerateAI" class="search-btn">🔍</button>
+                    </div>
+
+                    <!-- Filtros de búsqueda — acordeón colapsable -->
+                    <div id="filtersAccordion" style="margin-top:6px; border:1px solid rgba(71,85,105,0.45); border-radius:8px; overflow:hidden;">
+
+                        <!-- Cabecera del acordeón -->
+                        <button id="filtersToggleBtn" onclick="toggleSearchFilters()" style="width:100%; display:flex; align-items:center; justify-content:space-between; padding:6px 10px; background:rgba(30,41,59,0.75); border:none; cursor:pointer; user-select:none; gap:6px;">
+                            <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:0; overflow:hidden;">
+                                <span style="font-size:11px; color:#94a3b8; white-space:nowrap; flex-shrink:0;">⚙️ Filtros</span>
+                                <!-- Chips de resumen de filtros activos -->
+                                <div id="filtersSummary" style="display:flex; gap:4px; flex-wrap:nowrap; overflow:hidden; min-width:0;"></div>
+                            </div>
+                            <svg id="filtersToggleIcon" width="12" height="12" viewBox="0 0 12 12" style="flex-shrink:0; transition:transform 0.25s ease; fill:none; stroke:#64748b; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;">
+                                <polyline points="2,4 6,8 10,4"/>
+                            </svg>
+                        </button>
+
+                        <!-- Contenido colapsable -->
+                        <div id="searchFilters" style="overflow:hidden; max-height:300px; transition:max-height 0.32s cubic-bezier(0.4,0,0.2,1), opacity 0.25s ease; opacity:1; background:rgba(15,23,42,0.5);">
+                            <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px; padding:8px 8px 10px 8px;">
+
+                                <!-- Estilo -->
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <span style="font-size:10px; color:#64748b; font-weight:500; letter-spacing:0.04em; text-transform:uppercase;">Estilo</span>
+                                    <select id="filterStyle" style="width:100%; padding:5px 6px; background:rgba(30,41,59,0.9); color:#f8fafc; border:1px solid #334155; border-radius:6px; font-size:11px; outline:none;">
+                                        <option value="all">Todos</option>
+                                        <option value="outline">Contorno</option>
+                                        <option value="fill">Relleno</option>
+                                        <option value="macos">macOS</option>
+                                    </select>
+                                </div>
+
+                                <!-- Tipo -->
+                                <div style="display:flex; flex-direction:column; gap:3px;">
+                                    <span style="font-size:10px; color:#64748b; font-weight:500; letter-spacing:0.04em; text-transform:uppercase;">Formato</span>
+                                    <select id="filterFormat" style="width:100%; padding:5px 6px; background:rgba(30,41,59,0.9); color:#f8fafc; border:1px solid #334155; border-radius:6px; font-size:11px; outline:none; cursor:pointer;">
+                                        <option value="all">🖼 Todos</option>
+                                        <option value="svg">〈/〉 SVG</option>
+                                        <option value="png">🖼 PNG</option>
+                                    </select>
+                                </div>
+
+                                <!-- Colección (full width) -->
+                                <div style="display:flex; flex-direction:column; gap:3px; grid-column:span 2;">
+                                    <span style="font-size:10px; color:#64748b; font-weight:500; letter-spacing:0.04em; text-transform:uppercase;">Colección</span>
+                                    <select id="filterCollection" style="width:100%; padding:5px 6px; background:rgba(30,41,59,0.9); color:#f8fafc; border:1px solid #334155; border-radius:6px; font-size:11px; outline:none;">
+                                        <option value="all">📦 Todas las Colecciones</option>
+                                        <optgroup label="── Planas ──">
+                                        <option value="mdi">Material Design</option>
+                                        <option value="fa6-solid,fa6-regular">Font Awesome</option>
+                                        <option value="fluent">Fluent UI</option>
+                                        <option value="lucide">Lucide</option>
+                                        <option value="heroicons">Heroicons</option>
+                                        <option value="ph">Phosphor</option>
+                                        <option value="tabler">Tabler</option>
+                                        <option value="material-symbols">Material Symbols</option>
+                                        <option value="iconoir">Iconoir</option>
+                                        <option value="solar">Solar</option>
+                                        <option value="simple-icons">Simple Icons (Marcas)</option>
+                                        </optgroup>
+                                        <optgroup label="── 3D / Emoji ──">
+                                        <option value="fluent-emoji-3d">🎨 Fluent Emoji 3D</option>
+                                        <option value="fluent-emoji">🎨 Fluent Emoji</option>
+                                        <option value="noto-emoji">🎨 Noto Emoji</option>
+                                        <option value="emojione-v1">🎨 EmojiOne 3D</option>
+                                        <option value="twemoji">🎨 Twitter Emoji</option>
+                                        </optgroup>
+                                        <optgroup label="── Apple ──">
+                                        <option value="bi">Bootstrap (iOS-like)</option>
+                                        </optgroup>
+                                        <optgroup label="── Tech / Logos ──">
+                                        <option value="logos">🐧 Logos</option>
+                                        <option value="devicons">💻 Devicons</option>
+                                        <option value="skill-icons">⚡ Skill Icons</option>
+                                        <option value="cib">🏷 CoreUI Brands</option>
+                                        </optgroup>
+                                        <optgroup label="── macOS ──">
+                                        <option value="icons8-macos">🍎 macOS (Icons8)</option>
+                                        </optgroup>
+                                    </select>
+                                </div>
+
+                                <!-- Color + Multicolor (full width) -->
+                                <div style="display:flex; align-items:center; gap:10px; grid-column:span 2; background:rgba(30,41,59,0.5); padding:5px 10px; border-radius:6px; border:1px solid rgba(71,85,105,0.25);">
+                                    <div style="display:flex; align-items:center; gap:5px;" id="colorPickerContainer">
+                                        <label style="font-size:11px; color:#94a3b8;">Color:</label>
+                                        <input type="color" id="filterColor" value="#000000"
+                                            style="width:28px; height:24px; border:none; background:transparent; cursor:pointer;">
+                                    </div>
+                                    <div style="height:14px; width:1px; background:#334155;"></div>
+                                    <label style="font-size:11px; color:#cbd5e1; cursor:pointer; display:flex; align-items:center; gap:5px;">
+                                        <input type="checkbox" id="filterColorEnabled">Multicolor
+                                    </label>
+                                    <div style="flex:1;"></div>
+                                    <label style="font-size:11px; color:#cbd5e1; cursor:pointer; display:flex; align-items:center; gap:5px;">
+                                        <input type="checkbox" id="filterDuplicates" checked>Sin repetidos
+                                    </label>
+                                </div>
+
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Búsquedas recientes -->
+                    <div id="recentSearches" class="recent-searches"
+                        style="display: none; padding: 2px 0; margin-top: 4px; flex-shrink: 0; background: transparent; border-radius: 0;">
+                    </div>
+
+                    <div id="aiStatus" class="ai-status" style="margin-top: 2px; font-size: 11px;"></div>
+                </div>
+
+                <!-- Resultados Gallery -->
+                <div id="resultsGallery" class="results-gallery"
+                    style="flex: 1; overflow-y: auto; padding: 5px 10px 20px 10px; background: rgba(15, 23, 42, 0.4); border-top: 1px solid rgba(71,85,105,0.3);">
+                </div>
+                <button class="action-btn more-results" id="btnMoreResults" hidden>Mostrar más iconos</button>
+            </div>
+
+            <!-- FAVORITES TAB -->
+            <div class="panel-tab-content" id="favoritesTab" style="flex: 1; overflow-y: auto; display: none;">
+                <div id="favoritesGallery" class="results-gallery"></div>
+                <div id="emptyFavorites" style="color: #94a3b8; text-align: center; padding: 40px;">
+                    ⭐ No tienes favoritos aún
+                </div>
+            </div>
+
+            <!-- MIXER TAB -->
+            <div class="panel-tab-content" id="mixerTab" style="flex: 1; overflow-y: auto; display: none;">
+                <div style="padding: 20px;">
+                    <div style="color: #cbd5e1; margin-bottom: 15px; font-size: 13px; font-weight: 600;">
+                        ICONOS SELECCIONADOS
+                    </div>
+                    <div id="mixerSlots" class="mixer-slots"></div>
+
+                    <div style="margin-top: 20px;">
+                        <div style="color: #cbd5e1; margin-bottom: 10px; font-size: 13px; font-weight: 600;">
+                            DISEÑO
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button class="ribbon-btn" id="mixerOverlay">📚 Superponer</button>
+                            <button class="ribbon-btn" id="mixerSideBySide">↔️ Lado a Lado</button>
+                            <button class="ribbon-btn" id="mixerGrid">⊞ Grid 2x2</button>
+                        </div>
+                    </div>
+
+                    <button id="btnApplyMix" class="search-btn" style="width: 100%; margin-top: 20px;">
+                        ✨ Crear Mezcla
+                    </button>
+                </div>
+            </div>
+        <section class="panel-tab-content ai-workspace" id="createTab" style="display:none">
+            <div class="ai-section-title">De una idea a un icono</div>
+            <p class="ai-hint">Describe el símbolo, los colores y el estilo. Seleccionamos un generador compatible.</p>
+            <label for="createPrompt">¿Qué quieres crear?</label>
+            <textarea id="createPrompt" rows="4" maxlength="7000" placeholder="Un zorro geométrico naranja, minimalista, fondo transparente…"></textarea>
+            <div class="ai-examples">
+                <button type="button" data-example="Icono de una carpeta azul con una estrella dorada, estilo 3D suave, fondo transparente">Carpeta 3D</button>
+                <button type="button" data-example="Icono minimalista de un escudo verde con una marca de verificación, fondo transparente">Escudo</button>
+                <button type="button" data-example="Icono de un cohete violeta, formas redondeadas, estilo moderno, fondo transparente">Cohete</button>
+            </div>
+            <details class="model-options"><summary>Selección automática y fallback activo</summary>
+            <label for="generationProvider">Proveedor preferido</label>
+            <select id="generationProvider"><option value="auto">Automático · prioridad Gemini</option></select>
+            <label for="generationModel">Modelo de generación</label>
+            <select id="generationModel"><option value="auto">Elegir automáticamente</option></select>
+            <p class="ai-hint">Si tu preferencia no está disponible, elegimos otro modelo compatible entre tus proveedores conectados.</p>
+            </details>
+            <label class="ai-check"><input type="checkbox" id="generationReference">Usar el icono actual como referencia</label>
+            <div class="ai-two-fields"><label>Estilo<select id="generationStyle"><option value="">Libre</option><option>Minimalista</option><option>3D suave</option><option>Flat vector</option><option>Pixel art</option><option>Realista</option></select></label>
+                <label>Variantes<select id="generationCount"><option>1</option><option>2</option><option>3</option><option>4</option></select></label></div>
+            <div class="ai-button-row"><button id="btnCreateImage" class="ai-primary" type="button">Generar icono</button><button id="btnCancelGeneration" type="button" disabled>Cancelar</button></div>
+            <p class="ai-hint">Cada variante solicita una generación al proveedor y puede consumir saldo. La transparencia depende del modelo.</p>
+            <div id="generationStatus" class="ai-feedback" role="status" aria-live="polite"></div>
+            <div id="generationHelp" class="ai-feedback" role="status" hidden></div>
+            <details id="generationDiagnostics" class="model-options"><summary>Detalles de los intentos</summary><div id="generationAttempts" class="ai-hint" aria-live="polite"></div></details>
+            <div id="generatedGallery" class="generated-gallery"></div>
+        </section>
+        <section class="panel-tab-content ai-workspace" id="agentTab" style="display:none">
+            <div class="ai-section-title">Tu asistente de edición</div>
+            <p class="ai-hint">Puede crear, buscar, combinar, editar capas, aplicar efectos y preparar descargas. Revisa los pasos antes de ejecutarlos.</p>
+            <label for="agentPrompt">¿Qué necesitas?</label>
+            <textarea id="agentPrompt" rows="4" maxlength="8000" placeholder="Quita el fondo, centra el icono, añade un borde blanco y prepara un ICO para Windows."></textarea>
+            <label for="agentModel">Modelo del agente</label>
+            <select id="agentModel"><option value="auto">Elegir automáticamente</option></select>
+            <label class="ai-check"><input type="checkbox" id="agentReference" checked>Compartir vista del icono con el modelo</label>
+            <div class="ai-button-row"><button id="btnAgentPlan" class="ai-primary" type="button">Preparar plan</button><button id="btnAgentCancel" type="button" disabled>Cancelar</button></div>
+            <div id="agentStatus" class="ai-feedback" role="status" aria-live="polite"></div>
+            <div id="agentPlan" class="agent-plan" hidden></div>
+            <div class="ai-button-row"><button id="btnAgentExecute" class="ai-primary" type="button" disabled>Ejecutar plan</button><button id="btnAgentUndo" type="button" disabled>Deshacer lote</button></div>
+            <p class="ai-hint">Cancelar detiene los próximos pasos. Una solicitud enviada puede seguir consumiendo saldo. Deshacer lote restaura el editor; las descargas ya realizadas se conservan.</p>
+        </section>
+        <section class="panel-tab-content ai-workspace" id="providersTab" style="display:none">
+            <div class="ai-section-title">Configuración · API keys</div>
+            <p id="providerConnectionNotice" class="ai-feedback error" hidden></p>
+            <p class="ai-hint">Tus claves permanecen en memoria durante esta sesión del servidor local. El proveedor recibe las descripciones y las referencias que compartas.</p>
+            <form id="providerForm" autocomplete="off">
+                <div class="provider-fields">
+                <div><label for="keyGemini">Gemini · principal</label><input id="keyGemini" type="password" data-provider="gemini" placeholder="API key de Google AI Studio" autocomplete="off"></div>
+                <div><label for="keyOpenRouter">OpenRouter</label><input id="keyOpenRouter" type="password" data-provider="openrouter" placeholder="API key de OpenRouter" autocomplete="off"></div>
+                <div><label for="keyHuggingFace">Hugging Face</label><input id="keyHuggingFace" type="password" data-provider="huggingface" placeholder="Token Inference Providers" autocomplete="off"></div>
+                <div><label for="keyNvidia">NVIDIA</label><input id="keyNvidia" type="password" data-provider="nvidia" placeholder="API key de NVIDIA NIM" autocomplete="off"></div>
+                </div>
+                <details class="ai-custom"><summary>Otro proveedor compatible</summary><label for="customBaseURL">Endpoint de API</label><input id="customBaseURL" type="url" placeholder="https://tu-proveedor.com/v1">
+                    <label for="keyCustom">API key</label><input id="keyCustom" type="password" data-provider="custom" autocomplete="off"></details>
+                <div class="ai-button-row"><button type="submit" id="btnConnectProviders" class="ai-primary">Conectar y detectar</button><button type="button" id="btnForgetKeys">Olvidar claves</button></div>
+            </form>
+            <div id="providerStatus" class="ai-feedback" role="status" aria-live="polite"></div>
+            <div id="providerSummary" class="provider-summary"></div>
+            <button type="button" id="btnRefreshModels">Actualizar modelos</button>
+            <p class="ai-hint">Verificamos el estado publicado y omitimos modelos retirados, suspendidos o rechazados por el proveedor. No necesitas elegir un modelo para generar.</p>
+            <div id="modelHealthSummary" class="ai-feedback" role="status"></div>
+        </section>
+        </div>
+    </div><!-- /aiPanel -->
+
+        <!-- Zoom indicator for modal canvases -->
+        <div id="modalZoomIndicator" style="
+        position:fixed; bottom:80px; left:50%; transform:translateX(-50%);
+        background:rgba(15,23,42,0.9); color:#c7d2fe; padding:4px 12px;
+        border-radius:20px; font-size:13px; font-weight:700; pointer-events:none;
+        opacity:0; transition:opacity 0.3s; z-index:9999; border:1px solid #667eea;
+    ">100%</div>
+
+        <!-- EDITOR MODAL (para eliminar fondo) -->
+        <div class="editor-modal" id="editorModal">
+            <div class="editor-box editor-box--modal">
+                <div class="editor-guide"><div><strong>Quitar fondo</strong><p>Detectamos fondos uniformes desde los bordes. Retoca la máscara y vuelve a ajustarla cuando quieras.</p></div><span class="editor-scope">Se aplica a la capa activa</span></div>
+                <div class="editor-tools">
+                    <button class="ribbon-btn" id="autoRemoveBackground" data-icon="wand">Detectar fondo</button>
+                    <button class="ribbon-btn" id="magicWand">✨ Varita Mágica</button>
+                    <button class="ribbon-btn" id="markRemove">🖌️ Pincel Eliminar</button>
+                    <button class="ribbon-btn" id="markKeep">🖌️ Pincel Mantener</button>
+                    
+                    <!-- Contiguo vs Global -->
+                    <label id="magicWandModeLabel" title="Contiguo: selecciona solo píxeles conectados al punto de clic. Desmarcado: selecciona todos los píxeles similares en toda la imagen." style="display: none; align-items: center; gap: 4px; font-size: 10.5px; color: #cbd5e1; user-select: none; cursor: pointer; white-space: nowrap;">
+                        <input type="checkbox" id="magicContiguous" checked style="cursor: pointer; margin: 0;"> Contiguo
+                    </label>
+                    
+                    <!-- Modo de selección de Varita Mágica -->
+                    <div id="magicWandActionGroup" style="display: none; gap: 3px; align-items: center; white-space: nowrap;">
+                        <button class="ribbon-btn active" id="magicModeNew" title="Nueva Selección" style="padding: 3px 6px; font-size: 9px; min-width: auto; line-height: 1.2;">🆕 Nueva</button>
+                        <button class="ribbon-btn" id="magicModeAdd" title="Añadir a la Selección" style="padding: 3px 6px; font-size: 9px; min-width: auto; line-height: 1.2;">➕ Añadir</button>
+                        <button class="ribbon-btn" id="magicModeSub" title="Restar de la Selección" style="padding: 3px 6px; font-size: 9px; min-width: auto; line-height: 1.2;">➖ Restar</button>
+                    </div>
+
+                    <button class="ribbon-btn" id="clearMarks">🗑️ Limpiar</button>
+
+                    <!-- Botones de Historial del Editor -->
+                    <button class="ribbon-btn" id="btnUndoEditor" title="Deshacer (Ctrl+Z)" disabled style="padding: 4px 8px; font-size: 10.5px;">↩️ Deshacer</button>
+                    <button class="ribbon-btn" id="btnRedoEditor" title="Rehacer (Ctrl+Y)" disabled style="padding: 4px 8px; font-size: 10.5px;">↪️ Rehacer</button>
+
+                    <label id="brushSizeLabelGroup">Pincel: 
+                        <div class="slider-container">
+                            <input type="range" id="brushSize" min="5" max="50" value="20">
+                            <span id="brushSizeLabel" class="slider-tooltip">20</span>
+                        </div>
+                    </label>
+                    <label>Tolerancia: 
+                        <div class="slider-container">
+                            <input type="range" id="tolerance" min="0" max="100" value="30">
+                            <span id="toleranceLabel" class="slider-tooltip">30</span>
+                        </div>
+                    </label>
+                    <label class="compare-original"><input type="checkbox" id="removalShowOriginal"> Ver original</label>
+                    <button class="ribbon-btn" id="applyRemoval" style="background: #4CAF50; color: white; font-weight: bold;">✓ Aplicar</button>
+                    <button class="ribbon-btn" id="closeEditor">❌ Cancelar</button>
+                    <span class="modal-kbd-hint">⌨️ Esc cerrar · Ctrl+Z deshacer · Ctrl+scroll zoom</span>
+                </div>
+                <div class="mask-controls">
+                    <label><input type="checkbox" id="removalAuto" checked> Detectar automáticamente al abrir</label>
+                    <label>Suavizar borde <span class="slider-container"><input type="range" id="maskFeather" min="0" max="6" step="0.5" value="0.5"></span></label>
+                    <label>Reducir halo <span class="slider-container"><input type="range" id="maskChoke" min="0" max="3" value="0"></span></label>
+                    <button id="resetLayerMask" class="ribbon-btn" data-icon="undo">Restaurar fondo</button>
+                </div>
+                <div class="editor-canvas-area">
+                    <div id="editCanvasWrapper" class="editor-canvas-wrapper">
+                        <canvas id="editCanvas" style="display: block; cursor: url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22><path fill=%22%23fff%22 d=%22M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z%22/></svg>') 0 24, pointer;"></canvas>
+                    </div>
+                    <div class="mini-zoom-controls">
+                        <button type="button" id="btnZoomInEdit" title="Acercar">+</button>
+                        <span id="editorModalZoomVal">100%</span>
+                        <button type="button" id="btnZoomOutEdit" title="Alejar">-</button>
+                        <button type="button" id="btnZoomResetEdit" title="Restablecer">⟲</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TEXT MODAL -->
+        <div class="editor-modal" id="textModal">
+            <div class="editor-box">
+                <h3>Agregar Texto</h3>
+                <div style="display: flex; flex-direction: column; gap: 15px; margin-top: 20px;">
+                    <div style="display: flex; gap: 20px; align-items: flex-start;">
+                        <div style="flex: 1;">
+                            <label>Texto:
+                                <div id="textContent" contenteditable="true" class="rich-text-editor" placeholder="Escribe aquí...">Texto de Ejemplo</div>
+                            </label>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px;">
+                                <label>Fuente:
+                                    <select id="textFont" style="width: 100%;">
+                                        <option>Arial</option>
+                                        <option>Impact</option>
+                                        <option>Times New Roman</option>
+                                        <option>Courier New</option>
+                                        <option>Verdana</option>
+                                        <option>Georgia</option>
+                                        <option>Comic Sans MS</option>
+                                    </select>
+                                </label>
+                                <label>Tamaño: <input type="number" id="textSize" value="48" min="10" max="500" style="width: 100%;"> px</label>
+                                <label title="Color del relleno">Color Relleno: <input type="color" id="textColor" value="#000000" style="width: 100%;"></label>
+                                <label title="Opacidad del texto">Opacidad:
+                                    <div class="slider-container" style="width: 100%;">
+                                        <input type="range" id="textOpacity" min="0" max="100" value="100" style="width: 100%;">
+                                        <span id="textOpacityVal" class="slider-tooltip">100</span>
+                                    </div>
+                                </label>
+                                <label title="Grosor del borde del texto">Grosor Borde: <input type="number" id="textStrokeWidth" value="0" min="0" max="20" style="width: 100%;"> px</label>
+                                <label title="Color del borde del texto">Color Borde: <input type="color" id="textStrokeColor" value="#ffffff" style="width: 100%;"></label>
+                                <div style="display: flex; gap: 10px; align-items: center; grid-column: span 2;">
+                                    <label><input type="checkbox" id="textBold"> Negrita (B)</label>
+                                    <label><input type="checkbox" id="textItalic"> Cursiva (I)</label>
+                                </div>
+                            </div>
+                            <div style="margin-top: 15px; padding: 10px; background: rgba(51, 65, 85, 0.8); border-radius: 8px; font-size: 11px; color: #94a3b8; border: 1px solid #475569;">
+                                💡 Arrastra el texto en la vista previa para posicionarlo.
+                            </div>
+                            <div style="display: flex; gap: 10px; margin-top: 20px;">
+                                <button class="ribbon-btn" id="resetTextPos" style="flex: 1; font-size: 11px;">📍 Centrar</button>
+                                <button class="ribbon-btn" id="applyText" style="background: #4CAF50; color: white; font-weight: bold; flex: 2;">✓ Aplicar</button>
+                                <button class="ribbon-btn" id="closeTextModal" style="flex: 1;">❌</button>
+                            </div>
+                            <div style="margin-top:8px;font-size:10px;color:#64748b;text-align:center;">⌨️ Esc cerrar · Ctrl+Z deshacer · Ctrl+scroll zoom en canvas</div>
+                        </div>
+                        <div style="position: relative; border: 2px solid #475569; border-radius: 12px; background: rgba(15,23,42,0.4); padding: 10px; overflow: auto; display: inline-block;">
+                            <div id="textInteractionCanvasWrapper" style="position: relative; display: inline-block;">
+                                <canvas id="textInteractionCanvas" style="display: block; cursor: move;"></canvas>
+                            </div>
+                            <div class="mini-zoom-controls">
+                                <button type="button" id="btnZoomInText" title="Acercar">+</button>
+                                <span id="textModalZoomVal">100%</span>
+                                <button type="button" id="btnZoomOutText" title="Alejar">-</button>
+                                <button type="button" id="btnZoomResetText" title="Restablecer">⟲</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CROP MODAL -->
+        <div class="editor-modal" id="cropModal">
+            <div class="editor-box editor-box--modal">
+                <div class="editor-guide"><div><strong>Recortar imagen</strong><p>Elige una proporción. Arrastra la selección para moverla y sus bordes para ajustar el tamaño.</p></div><output id="cropDimensions" aria-live="polite"></output></div>
+                <div class="editor-tools">
+                    <button class="ribbon-btn" id="cropFree">✂️ Libre</button>
+                    <button class="ribbon-btn" id="cropSquare">⬜ Cuadrado</button>
+                    <button class="ribbon-btn" id="crop16_9">📺 16:9</button>
+                    <button class="ribbon-btn" id="crop4_3">📺 4:3</button>
+                    <button class="ribbon-btn" id="cropReset" data-icon="rotate">Restablecer</button>
+                    <button class="ribbon-btn" id="cropContent" data-icon="crop">Ajustar al contenido</button>
+                    <button class="ribbon-btn" id="cropCenter" data-icon="image">Centrar selección</button>
+                    <button class="ribbon-btn" id="applyCrop" style="background: #4CAF50; color: white; font-weight: bold;">✓ Aplicar Recorte</button>
+                    <button class="ribbon-btn" id="closeCrop">❌ Cancelar</button>
+                    <span class="modal-kbd-hint">⌨️ Esc cerrar · Ctrl+Z deshacer · Ctrl+scroll zoom</span>
+                </div>
+                <div class="editor-canvas-area">
+                    <div id="cropCanvasWrapper" class="editor-canvas-wrapper">
+                        <canvas id="cropCanvas" style="display: block; cursor: crosshair;"></canvas>
+                        <div id="cropOverlay" tabindex="0" aria-label="Selección de recorte. Usa las flechas para moverla; Mayús para avanzar diez píxeles." style="position: absolute; top: 0; left: 0; border: 2px dashed #10b981; display: none; pointer-events: auto;">
+                            <div class="crop-handle" data-dir="nw" style="top:-5px;left:-5px;cursor:nw-resize;"></div>
+                            <div class="crop-handle" data-dir="n"  style="top:-5px;left:50%;transform:translateX(-50%);cursor:n-resize;"></div>
+                            <div class="crop-handle" data-dir="ne" style="top:-5px;right:-5px;cursor:ne-resize;"></div>
+                            <div class="crop-handle" data-dir="e"  style="top:50%;right:-5px;transform:translateY(-50%);cursor:e-resize;"></div>
+                            <div class="crop-handle" data-dir="se" style="bottom:-5px;right:-5px;cursor:se-resize;"></div>
+                            <div class="crop-handle" data-dir="s"  style="bottom:-5px;left:50%;transform:translateX(-50%);cursor:s-resize;"></div>
+                            <div class="crop-handle" data-dir="sw" style="bottom:-5px;left:-5px;cursor:sw-resize;"></div>
+                            <div class="crop-handle" data-dir="w"  style="top:50%;left:-5px;transform:translateY(-50%);cursor:w-resize;"></div>
+                        </div>
+                    </div>
+                    <div class="mini-zoom-controls">
+                        <button type="button" id="btnZoomInCrop" title="Acercar">+</button>
+                        <span id="cropModalZoomVal">100%</span>
+                        <button type="button" id="btnZoomOutCrop" title="Alejar">-</button>
+                        <button type="button" id="btnZoomResetCrop" title="Restablecer">⟲</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    <!-- PANEL DE CAPAS -->
+    <button class="layers-panel-toggle right-panel-tab" id="layersPanelToggle" title="Ver capas" aria-controls="layersPanel" aria-expanded="false"><span aria-hidden="true">▧</span><span class="panel-tab-label">Capas</span></button>
+
+    <div class="layers-panel" id="layersPanel">
+            <div class="layers-resize-handle panel-resize-handle" id="layersResizeHandle" role="separator" aria-orientation="vertical" aria-label="Ancho del panel de capas" tabindex="0" title="Arrastra para cambiar el ancho. Flechas para ajustar.">
+            </div>
+            <div class="layers-header">
+                <div class="layers-header-top">
+                    <h3>📚 Capas</h3>
+                    <button class="panel-close-btn" id="layersPanelClose" title="Cerrar panel">✕</button>
+                </div>
+                <div class="layers-actions">
+                    <button class="layer-action-btn" id="addLayer">➕<span class="btn-label"> Nueva</span></button>
+                    <button class="layer-action-btn" id="duplicateLayer">📋<span class="btn-label">
+                            Duplicar</span></button>
+                    <button class="layer-action-btn" id="mergeLayer">🔗<span class="btn-label"> Fusionar</span></button>
+                    <button class="layer-action-btn" id="deleteLayer">🗑️<span class="btn-label">
+                            Eliminar</span></button>
+                </div>
+            </div>
+            <div class="layers-list" id="layersList">
+                <!-- Las capas se agregarán aquí dinámicamente -->
+            </div>
+        </div>
+
+        <!-- SELECTOR DE ÁREA PARA EFECTOS -->
+        <div class="area-selector-overlay" id="areaSelectorOverlay">
+            <div class="area-selector-content">
+
+                <!-- Cabecera -->
+                <div class="area-selector-header" id="areaSelectorHeader"
+                    style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0;">
+                    <span>🎯 Selecciona el área y configura el efecto</span>
+                    <span style="font-size:10px;color:#64748b;">⌨️ Esc cerrar · Ctrl+Z limpiar selección · Ctrl+scroll zoom</span>
+                </div>
+
+                <!-- Fila efecto + herramientas -->
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                    <span style="font-size:11px;color:#94a3b8;font-weight:600;white-space:nowrap;">Efecto:</span>
+                    <select id="areaEffectSelect"
+                        style="padding:5px 8px;background:rgba(51,65,85,0.95);color:#e2e8f0;border:2px solid #475569;border-radius:7px;font-size:11px;cursor:pointer;min-width:180px;">
+                        <optgroup label="── Filtros de Color ──" style="color:#94a3b8;">
+                            <option value="grayscale">⚪ Escala de Grises</option>
+                            <option value="sepia">🟫 Sepia</option>
+                            <option value="invert">🔄 Invertir</option>
+                            <option value="saturate">🌈 Saturar</option>
+                            <option value="hueRotate">🎨 Cambiar Tono</option>
+                        </optgroup>
+                        <optgroup label="── Desenfoque ──" style="color:#94a3b8;">
+                            <option value="blur">🌫️ Desenfoque</option>
+                            <option value="sharpen">🔪 Enfocar</option>
+                            <option value="edgeDetect">📐 Detectar Bordes</option>
+                        </optgroup>
+                        <optgroup label="── Degradados ──" style="color:#94a3b8;">
+                            <option value="gradient2colors">🌈 2 Colores</option>
+                            <option value="gradientRadial">💫 Radial</option>
+                            <option value="glass">💎 Cristal</option>
+                            <option value="neon">✨ Neón</option>
+                        </optgroup>
+                        <optgroup label="── 3D & Estilos ──" style="color:#94a3b8;">
+                            <option value="extrude3d">📦 Extrusión 3D</option>
+                            <option value="isometric3d">🎲 Isométrico</option>
+                            <option value="shadow3d">🌓 Sombra 3D</option>
+                            <option value="glitch">⚡ Glitch</option>
+                            <option value="pixelate">🟦 Pixelar</option>
+                            <option value="chrome">🎨 Cromo</option>
+                            <option value="outline">🔳 Borde/Outline</option>
+                        </optgroup>
+                        <optgroup label="── Selección ──" style="color:#94a3b8;">
+                            <option value="manual">✂️ Recortar Selección</option>
+                        </optgroup>
+                    </select>
+                    <div id="areaEffectValueRow" style="display:none;align-items:center;gap:5px;">
+                        <span id="areaEffectValueLabel" style="font-size:10px;color:#94a3b8;">Valor:</span>
+                        <div class="slider-container">
+                            <input type="range" id="areaEffectValueSlider" min="0" max="360" value="100" style="width:90px;">
+                            <span id="areaEffectValueNum" class="slider-tooltip">100</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Cuerpo de dos columnas -->
+                <div class="area-selector-body">
+
+                    <!-- Columna izquierda: herramientas + canvas -->
+                    <div class="area-selector-left">
+                        <div class="area-selector-tools">
+                            <div class="area-tool-btn active" data-tool="magic"><span
+                                    style="font-size:20px;">🪄</span><span>Magic</span></div>
+                            <div class="area-tool-btn" data-tool="rectangle"><span
+                                    style="font-size:20px;">⬜</span><span>Rectángulo</span></div>
+                            <div class="area-tool-btn" data-tool="circle"><span
+                                    style="font-size:20px;">⭕</span><span>Círculo</span></div>
+                            <div class="area-tool-btn" data-tool="free"><span
+                                    style="font-size:20px;">✏️</span><span>Libre</span></div>
+                            <div class="area-tool-btn" data-tool="all"><span
+                                    style="font-size:20px;">🌐</span><span>Todo</span></div>
+                        </div>
+
+                        <div class="tolerance-control" id="toleranceControl">
+                            <label>Tolerancia: </label>
+                            <div class="slider-container">
+                                <input type="range" id="toleranceSlider" min="0" max="100" value="30">
+                                <span id="toleranceValue" class="slider-tooltip">30</span>
+                            </div>
+                        </div>
+
+                        <div class="area-selector-canvas-container" style="position: relative; overflow: auto; border: 2px solid #475569; border-radius: 12px; background: rgba(15,23,42,0.4); padding: 10px; max-height: 55vh;">
+                            <div id="areaSelectorCanvasWrapper" style="position: relative; display: inline-block;">
+                                <canvas id="areaSelectorCanvas" style="display: block;"></canvas>
+                            </div>
+                            <div class="mini-zoom-controls">
+                                <button type="button" id="btnZoomInArea" title="Acercar">+</button>
+                                <span id="areaSelectorOverlayZoomVal">100%</span>
+                                <button type="button" id="btnZoomOutArea" title="Alejar">-</button>
+                                <button type="button" id="btnZoomResetArea" title="Restablecer">⟲</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Columna derecha: opciones Sombra + Borde -->
+                    <div class="area-selector-right">
+
+                        <!-- SOMBRA -->
+                        <div class="area-options-card">
+                            <div class="area-options-card-title">🌑 Sombra</div>
+                            <div class="area-opt-toggle">
+                                <input type="checkbox" id="areaShadowEnabled">
+                                <label for="areaShadowEnabled">Activar sombra</label>
+                            </div>
+                            <div class="area-opt-section" id="areaShadowSection">
+                                <div class="area-opt-row">
+                                    <label>Color</label>
+                                    <input type="color" id="areaShadowColor" value="#000000" style="width: 28px; height: 22px; padding: 0;">
+                                    <div class="slider-container" style="flex:1;">
+                                        <input type="range" id="areaShadowOpacity" min="0" max="100" value="60" style="width: 100%;">
+                                        <span id="areaShadowOpacityVal" class="slider-tooltip">60%</span>
+                                    </div>
+                                </div>
+                                <div class="area-opt-row">
+                                    <label>Desenfoque</label>
+                                    <div class="slider-container" style="flex:1;">
+                                        <input type="range" id="areaShadowBlur" min="0" max="50" value="10" style="width: 100%;">
+                                        <span id="areaShadowBlurVal" class="slider-tooltip">10</span>
+                                    </div>
+                                </div>
+                                <div class="area-opt-row">
+                                    <label>Offset X</label>
+                                    <div class="slider-container" style="flex:1;">
+                                        <input type="range" id="areaShadowX" min="-40" max="40" value="4" style="width: 100%;">
+                                        <span id="areaShadowXVal" class="slider-tooltip">4</span>
+                                    </div>
+                                </div>
+                                <div class="area-opt-row">
+                                    <label>Offset Y</label>
+                                    <div class="slider-container" style="flex:1;">
+                                        <input type="range" id="areaShadowY" min="-40" max="40" value="4" style="width: 100%;">
+                                        <span id="areaShadowYVal" class="slider-tooltip">4</span>
+                                    </div>
+                                </div>
+                                <div class="area-opt-row">
+                                    <label>Spread</label>
+                                    <div class="slider-container" style="flex:1;">
+                                        <input type="range" id="areaShadowSpread" min="0" max="30" value="0" style="width: 100%;">
+                                        <span id="areaShadowSpreadVal" class="slider-tooltip">0</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- BORDE -->
+                        <div class="area-options-card">
+                            <div class="area-options-card-title">🔲 Borde</div>
+                            <div class="area-opt-toggle">
+                                <input type="checkbox" id="areaBorderEnabled">
+                                <label for="areaBorderEnabled">Activar borde</label>
+                            </div>
+                            <div class="area-opt-section" id="areaBorderSection">
+                                <div class="area-opt-row">
+                                    <label>Color</label>
+                                    <input type="color" id="areaBorderColor" value="#ffffff">
+                                </div>
+                                <div class="area-opt-row">
+                                    <label>Grosor</label>
+                                    <div class="slider-container" style="flex:1;">
+                                        <input type="range" id="areaBorderWidth" min="1" max="30" value="3" style="width: 100%;">
+                                        <span id="areaBorderWidthVal" class="slider-tooltip">3</span>
+                                    </div>
+                                </div>
+                                <div class="area-opt-row">
+                                    <label>Estilo</label>
+                                    <select id="areaBorderStyle">
+                                        <option value="solid">── Sólido</option>
+                                        <option value="dashed">- - Guiones</option>
+                                        <option value="dotted">··· Puntos</option>
+                                        <option value="double">═══ Doble</option>
+                                    </select>
+                                </div>
+                                <div class="area-opt-row">
+                                    <label>Posición</label>
+                                    <select id="areaBorderPosition">
+                                        <option value="outside">Exterior</option>
+                                        <option value="inside">Interior</option>
+                                        <option value="center">Centrado</option>
+                                    </select>
+                                </div>
+                                <div class="area-opt-row">
+                                    <label>Opacidad</label>
+                                    <div class="slider-container" style="flex:1;">
+                                        <input type="range" id="areaBorderOpacity" min="0" max="100" value="100" style="width: 100%;">
+                                        <span id="areaBorderOpacityVal" class="slider-tooltip">100%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Preview en tiempo real -->
+                        <div class="area-options-card">
+                            <div class="area-options-card-title">👁 Preview</div>
+                            <div style="text-align:center;">
+                                <canvas id="areaPreviewCanvas"
+                                    style="max-width:100%;max-height:140px;border-radius:6px;background:rgba(30,41,59,0.8);"></canvas>
+                            </div>
+                            <div style="text-align:center;margin-top:6px;">
+                                <button id="areaPreviewBtn"
+                                    style="padding:5px 14px;background:linear-gradient(135deg,#667eea,#764ba2);border:none;border-radius:6px;color:white;font-size:10.5px;font-weight:600;cursor:pointer;">🔄
+                                    Actualizar preview</button>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+
+                <!-- Acciones -->
+                <div class="area-selector-actions">
+                    <button class="area-selector-btn cancel" id="cancelAreaSelector">Cancelar</button>
+                    <button class="area-selector-btn apply" id="applyAreaSelector">✅ Aplicar Efecto</button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ══ PANEL FLOTANTE DE OPCIONES DE EFECTO ══ -->
+        <div id="effectOptionsPanel">
+            <div class="eop-header">
+                <span class="eop-title" id="eopTitle">⚙️ Opciones</span>
+                <button class="eop-close" onclick="closeEffectPanel()">✕</button>
+            </div>
+            <div class="eop-body" id="eopBody"></div>
+        </div>
+
+        <div class="editor-modal" id="batchModal" role="dialog" aria-modal="true" aria-labelledby="batchTitle">
+            <div class="editor-box batch-box">
+                <div class="editor-guide"><div><strong id="batchTitle">Procesar imágenes en lote</strong><p>Elige varias imágenes. Creamos un ZIP con una carpeta por imagen y los formatos y tamaños del panel Exportar.</p></div><button id="closeBatch" class="panel-close-btn" data-icon="close" aria-label="Cerrar lote"></button></div>
+                <div class="batch-body">
+                    <input type="file" id="batchInput" accept="image/*" multiple hidden>
+                    <div class="ai-button-row"><button id="batchAdd" class="action-btn" data-icon="upload">Añadir imágenes</button><button id="batchClear" class="action-btn" data-icon="trash">Vaciar lista</button></div>
+                    <div class="batch-options"><label><input type="checkbox" id="batchRemoveBg"> Quitar fondo uniforme</label><label><input type="checkbox" id="batchCenter" checked> Centrar el contenido automáticamente</label><label><input type="checkbox" id="batchApplyEdits" checked> Aplicar los ajustes actuales</label></div>
+                    <p id="batchSettings" class="ai-hint"></p><ul id="batchList" class="batch-list"></ul>
+                    <progress id="batchProgress" value="0" max="1" aria-label="Progreso del lote"></progress><p id="batchStatus" class="ai-feedback" role="status">Añade imágenes para comenzar.</p>
+                    <div class="ai-button-row"><button id="batchRun" class="primary-btn" data-icon="download" disabled>Procesar y descargar ZIP</button><button id="batchCancel" class="action-btn" disabled>Cancelar</button></div>
+                </div>
+            </div>
+        </div>
+        <script src="JS/state.js"></script>
+        <script src="JS/utils.js"></script>
+        <script src="JS/canvas.js"></script>
+        <script src="JS/api.js"></script>
+        <script src="JS/ui.js"></script>
+        <script src="JS/workflow.js"></script>
+        <script src="JS/automation.js"></script>
+        <script src="JS/ai.providers.js"></script>
+        <script src="JS/agent.js"></script>
+        <script src="JS/appearance.js"></script>
+        <script src="JS/main.js"></script>
+</body>
+</html>

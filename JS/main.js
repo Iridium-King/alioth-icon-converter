@@ -1,0 +1,5 @@
+// ===== INIT =====
+loadPresetList();
+updateBgButtons();
+displayRecentSearches();
+
