@@ -26,12 +26,7 @@ function apply3DExtrude() {
     ctx.globalAlpha = 1;
     ctx.drawImage(currentImage, 0, 0);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 function apply3DIsometric() {
@@ -57,12 +52,7 @@ function apply3DIsometric() {
     ctx.drawImage(currentImage, -currentImage.width / 2, -currentImage.height / 2);
     ctx.restore();
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 function apply3DShadow() {
@@ -88,12 +78,7 @@ function apply3DShadow() {
 
     ctx.drawImage(currentImage, 5, 5);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 // ===== FUNCIONES DE FONDOS ELEGANTES =====
@@ -182,13 +167,8 @@ function applyGradient2Colors() {
         ctx.globalCompositeOperation = 'destination-in';
         ctx.drawImage(currentImage, 0, 0);
 
-        const img = new Image();
-        img.onload = () => {
-            // Crear nueva capa con el efecto
-            updateActiveLayerImage(img, "2 Colores");
-            modal.remove();
-        };
-        img.src = canvas.toDataURL('image/png');
+        commitLayerCanvas(canvas, "2 Colores");
+        modal.remove();
     };
 
     cancelBtn.onclick = () => {
@@ -223,12 +203,7 @@ function applyGradientRadial() {
     ctx.globalCompositeOperation = 'destination-in';
     ctx.drawImage(currentImage, 0, 0);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Radial");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Radial");
 }
 
 function applyGlassEffect() {
@@ -260,12 +235,7 @@ function applyGlassEffect() {
     ctx.globalCompositeOperation = 'destination-in';
     ctx.drawImage(currentImage, 0, 0);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 function applyNeonEffect() {
@@ -296,12 +266,7 @@ function applyNeonEffect() {
     ctx.shadowBlur = 10;
     ctx.drawImage(currentImage, 20, 20);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 // ===== FUNCIONES DE FORMAS =====
@@ -351,12 +316,7 @@ function applyIconShape(shape) {
     ctx.globalCompositeOperation = 'source-in';
     ctx.drawImage(sourceImage, 0, 0);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto (isMask=true: no pisar baseImage)
-        updateActiveLayerImage(img, "Efecto", true);
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto", true);
 }
 
 function roundRect(ctx, x, y, width, height, radius) {
@@ -424,12 +384,7 @@ function applyGlitchEffect() {
     ctx.fillStyle = '#0000ff';
     ctx.drawImage(currentImage, 5, 0);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 function applyPixelateEffect() {
@@ -450,12 +405,7 @@ function applyPixelateEffect() {
     ctx.drawImage(currentImage, 0, 0, canvas.width / size, canvas.height / size);
     ctx.drawImage(canvas, 0, 0, canvas.width / size, canvas.height / size, 0, 0, canvas.width, canvas.height);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 function applyChromeEffect() {
@@ -484,12 +434,7 @@ function applyChromeEffect() {
     ctx.globalCompositeOperation = 'destination-in';
     ctx.drawImage(currentImage, 0, 0);
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 function applyOutlineEffect() {
@@ -522,12 +467,7 @@ function applyOutlineEffect() {
         );
     }
 
-    const img = new Image();
-    img.onload = () => {
-        // Crear nueva capa con el efecto
-        updateActiveLayerImage(img, "Efecto");
-    };
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, "Efecto");
 }
 
 transparentBg.addEventListener('change', (e) => {
@@ -548,209 +488,17 @@ roundCorners.addEventListener('input', (e) => {
 });
 
 
-// ===== APLICAR TEXTO AL ICONO =====
-applyText.addEventListener('click', () => {
-    if (!currentImage) return;
-    if (!textContent.textContent.trim()) {
-        textModal.classList.remove('active');
-        return;
-    }
-
-    saveToHistory();
-
-    const canvas = document.createElement('canvas');
-    canvas.width = currentImage.width;
-    canvas.height = currentImage.height;
-    const ctx = canvas.getContext('2d');
-
-    ctx.drawImage(currentImage, 0, 0);
-    ctx.globalAlpha = parseInt(textOpacity.value) / 100;
-
-    const centerX = canvas.width / 2 + (canvas.width * textSettings.x / 100);
-    const centerY = canvas.height / 2 + (canvas.height * textSettings.y / 100);
-
-    drawRichText(ctx, textContent, centerX, centerY, 1);
-
-    ctx.globalAlpha = 1;
-
-    const newImg = new Image();
-    newImg.onload = () => {
-        currentImage = newImg;
-        if (layers.length > 0 && layers[activeLayerIndex]) {
-            layers[activeLayerIndex].image = newImg;
-            renderLayers();
-            composeLayers();
-        } else {
-            showPreview();
-        }
-        textModal.classList.remove('active');
-    };
-    newImg.src = canvas.toDataURL('image/png');
-});
-
-document.getElementById('resetTextPos').addEventListener('click', () => {
-    textSettings.x = 0; textSettings.y = 0;
-    updateTextInteractionPreview();
-});
-
-function setupTextInteraction() {
-    const maxWidth = 500;
-    const maxHeight = 500;
-    const scale = Math.min(1, maxWidth / currentImage.width, maxHeight / currentImage.height);
-    textInteractionCanvas.width = currentImage.width * scale;
-    textInteractionCanvas.height = currentImage.height * scale;
-
-    previewBgCache = document.createElement('canvas');
-    previewBgCache.width = textInteractionCanvas.width;
-    previewBgCache.height = textInteractionCanvas.height;
-    const bCtx = previewBgCache.getContext('2d');
-    bCtx.drawImage(currentImage, 0, 0, previewBgCache.width, previewBgCache.height);
-
-    updateTextInteractionPreview();
-}
-
-// ===== DIBUJAR TEXTO RICO EN CANVAS =====
-function drawRichText(ctx, editorEl, centerX, centerY, scale) {
-    const segments = [];
-
-    function extractSegments(node, inherited) {
-        if (node.nodeType === Node.TEXT_NODE) {
-            const text = node.textContent;
-            if (text) segments.push({ text, style: { ...inherited } });
-            return;
-        }
-        if (node.nodeType === Node.ELEMENT_NODE) {
-            const computed = window.getComputedStyle(node);
-            const style = {
-                fontFamily: computed.fontFamily || inherited.fontFamily,
-                fontSize: parseFloat(computed.fontSize) || inherited.fontSize,
-                fontWeight: computed.fontWeight || inherited.fontWeight,
-                fontStyle: computed.fontStyle || inherited.fontStyle,
-                color: computed.color || inherited.color
-            };
-            if (node.tagName === 'BR') {
-                segments.push({ text: '\n', style: { ...style } });
-                return;
-            }
-            if (node.tagName === 'DIV' && segments.length > 0 && segments[segments.length - 1].text !== '\n') {
-                segments.push({ text: '\n', style: { ...style } });
-            }
-            for (const child of node.childNodes) {
-                extractSegments(child, style);
-            }
-        }
-    }
-
-    const baseStyle = {
-        fontFamily: editorEl.style.fontFamily || 'Arial',
-        fontSize: parseFloat(editorEl.style.fontSize) || 48,
-        fontWeight: editorEl.style.fontWeight || 'normal',
-        fontStyle: editorEl.style.fontStyle || 'normal',
-        color: editorEl.style.color || '#000000'
-    };
-
-    for (const child of editorEl.childNodes) {
-        extractSegments(child, baseStyle);
-    }
-
-    if (segments.length === 0) return;
-
-    // Agrupar en líneas
-    const lines = [[]];
-    segments.forEach(seg => {
-        if (seg.text === '\n') {
-            lines.push([]);
-        } else {
-            const parts = seg.text.split('\n');
-            parts.forEach((part, i) => {
-                if (i > 0) lines.push([]);
-                if (part) lines[lines.length - 1].push({ text: part, style: seg.style });
-            });
-        }
-    });
-
-    // Calcular alturas de línea
-    const LH = 1.3;
-    const lineHeights = lines.map(line => {
-        const maxSz = line.reduce((m, s) => Math.max(m, s.style.fontSize * scale), 20 * scale);
-        return maxSz * LH;
-    });
-    const totalH = lineHeights.reduce((a, b) => a + b, 0);
-
-    const strokeW = parseInt(textStrokeWidth?.value || 0);
-    const strokeC = textStrokeColor?.value || '#ffffff';
-
-    let curY = centerY - totalH / 2;
-
-    lines.forEach((line, li) => {
-        // Medir ancho de línea
-        let lineW = 0;
-        line.forEach(seg => {
-            const fs = Math.round(seg.style.fontSize * scale);
-            ctx.font = `${seg.style.fontStyle} ${seg.style.fontWeight} ${fs}px ${seg.style.fontFamily}`;
-            lineW += ctx.measureText(seg.text).width;
-        });
-
-        let curX = centerX - lineW / 2;
-        curY += lineHeights[li];
-
-        line.forEach(seg => {
-            const fs = Math.round(seg.style.fontSize * scale);
-            ctx.font = `${seg.style.fontStyle} ${seg.style.fontWeight} ${fs}px ${seg.style.fontFamily}`;
-            ctx.textBaseline = 'bottom';
-
-            if (strokeW > 0) {
-                ctx.strokeStyle = strokeC;
-                ctx.lineWidth = strokeW * scale;
-                ctx.lineJoin = 'round';
-                ctx.strokeText(seg.text, curX, curY);
-            }
-
-            ctx.fillStyle = seg.style.color;
-            ctx.fillText(seg.text, curX, curY);
-            curX += ctx.measureText(seg.text).width;
-        });
-    });
-}
-
-function updateTextInteractionPreview() {
-    if (!previewBgCache) return;
-    const ctx = textInteractionCanvas.getContext('2d');
-    const w = textInteractionCanvas.width;
-    const h = textInteractionCanvas.height;
-    const scale = w / currentImage.width;
-
-    ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(previewBgCache, 0, 0);
-    ctx.globalAlpha = parseInt(textOpacity.value) / 100;
-
-    const centerX = w / 2 + (w * textSettings.x / 100);
-    const centerY = h / 2 + (h * textSettings.y / 100);
-    drawRichText(ctx, textContent, centerX, centerY, scale);
-    ctx.globalAlpha = 1;
-}
-
-textContent.addEventListener('keyup', updateTextInteractionPreview);
-textContent.addEventListener('click', () => {
-    updateTextInteractionPreview();
-    const selection = window.getSelection();
-    if (selection.rangeCount > 0) activeSelectionRange = selection.getRangeAt(0).cloneRange();
-});
-textContent.addEventListener('input', updateTextInteractionPreview);
-textContent.addEventListener('blur', () => {
-    const selection = window.getSelection();
-    if (selection.rangeCount > 0) activeSelectionRange = selection.getRangeAt(0).cloneRange();
-});
-
-
 // ===== APPLY ALL EDITS =====
-function applyAllEdits() {
-    if (!originalImage) return Promise.resolve();
+function applyAllEdits(layer = layers[activeLayerIndex], edits = { ...imageEdits }) {
+    return queueLayerEdit(layer, () => renderAdjustments(layer, edits));
+}
+
+async function renderAdjustments(layer, edits) {
+    const source = layer.baseImage || layer.image;
     const renderVersion = ++editRenderVersion;
 
     const tempCanvas = document.createElement('canvas');
-    let w = originalImage.width;
-    let h = originalImage.height;
+    const w = source.width, h = source.height;
 
     if (currentRotation === 90 || currentRotation === 270 || currentRotation === -90 || currentRotation === -270) {
         tempCanvas.width = h;
@@ -763,9 +511,7 @@ function applyAllEdits() {
     const ctx = tempCanvas.getContext('2d');
     ctx.translate(tempCanvas.width / 2, tempCanvas.height / 2);
     ctx.rotate(currentRotation * Math.PI / 180);
-    if (currentFlipH) ctx.scale(-1, 1);
-    if (currentFlipV) ctx.scale(1, -1);
-    ctx.drawImage(originalImage, -w / 2, -h / 2, w, h);
+    ctx.drawImage(source, -w / 2, -h / 2, w, h);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     let imageData = ctx.getImageData(0, 0, tempCanvas.width, tempCanvas.height);
@@ -776,33 +522,33 @@ function applyAllEdits() {
         let g = data[i + 1];
         let b = data[i + 2];
 
-        r += imageEdits.brightness * 2.55;
-        g += imageEdits.brightness * 2.55;
-        b += imageEdits.brightness * 2.55;
+        r += edits.brightness * 2.55;
+        g += edits.brightness * 2.55;
+        b += edits.brightness * 2.55;
 
-        const factor = (259 * (imageEdits.contrast + 255)) / (255 * (259 - imageEdits.contrast));
+        const factor = (259 * (edits.contrast + 255)) / (255 * (259 - edits.contrast));
         r = factor * (r - 128) + 128;
         g = factor * (g - 128) + 128;
         b = factor * (b - 128) + 128;
 
         const gray = 0.2989 * r + 0.5870 * g + 0.1140 * b;
-        const satFactor = (imageEdits.saturation + 100) / 100;
+        const satFactor = (edits.saturation + 100) / 100;
         r = gray + (r - gray) * satFactor;
         g = gray + (g - gray) * satFactor;
         b = gray + (b - gray) * satFactor;
 
-        if (imageEdits.grayscale) {
+        if (edits.grayscale) {
             r = g = b = gray;
         }
 
-        if (imageEdits.sepia) {
+        if (edits.sepia) {
             const tr = 0.393 * r + 0.769 * g + 0.189 * b;
             const tg = 0.349 * r + 0.686 * g + 0.168 * b;
             const tb = 0.272 * r + 0.534 * g + 0.131 * b;
             r = tr; g = tg; b = tb;
         }
 
-        if (imageEdits.invert) {
+        if (edits.invert) {
             r = 255 - r;
             g = 255 - g;
             b = 255 - b;
@@ -813,28 +559,16 @@ function applyAllEdits() {
         data[i + 2] = Math.max(0, Math.min(255, b));
 
         // Aplicar opacidad
-        data[i + 3] = Math.round(data[i + 3] * (imageEdits.opacity / 100));
+        data[i + 3] = Math.round(data[i + 3] * (edits.opacity / 100));
     }
 
     ctx.putImageData(imageData, 0, 0);
 
-    const newImg = new Image();
-    editRender = new Promise((resolve, reject) => {
-        newImg.onload = () => {
-            if (renderVersion !== editRenderVersion) return resolve();
-            try {
-                currentImage = newImg;
-                if (layers.length > 0 && layers[activeLayerIndex]) {
-                    layers[activeLayerIndex].image = newImg;
-                    renderLayers();
-                    composeLayers().then(() => { captureHistorySoon(); resolve(); }, reject);
-                } else { setupEditCanvas(newImg); showPreview(); captureHistorySoon(); resolve(); }
-            } catch (error) { reject(error); }
-        };
-        newImg.onerror = () => reject(new Error('No se pudieron aplicar los ajustes.'));
-        newImg.src = tempCanvas.toDataURL();
-    });
-    return editRender;
+    const img = await decodeImage(tempCanvas.toDataURL());
+    if (renderVersion !== editRenderVersion || !layers.includes(layer) || layer.baseImage !== source) return;
+    layer.image = img;
+    renderLayers();
+    await composeLayers();
 }
 
 
@@ -900,9 +634,7 @@ document.getElementById('macDock')?.addEventListener('click', () => {
     ctx.fillRect(0, size, size, totalH - size);
     ctx.globalCompositeOperation = 'source-over';
 
-    const img = new Image();
-    img.onload = () => updateActiveLayerImage(img, 'macOS Dock');
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, 'macOS Dock');
 });
 
 // --- ESTILO macOS SONOMA (cristal) ---
@@ -977,9 +709,7 @@ document.getElementById('macSonoma')?.addEventListener('click', () => {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    const img = new Image();
-    img.onload = () => updateActiveLayerImage(img, 'macOS Sonoma');
-    img.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas, 'macOS Sonoma');
 });
 
 // --- FILTRO DE DUPLICADOS POR FINGERPRINT DE IMAGEN ---
@@ -995,11 +725,12 @@ async function getImageFingerprint(url) {
             ctx.drawImage(img, 0, 0, fpSize, fpSize);
             try {
                 const data = ctx.getImageData(0, 0, fpSize, fpSize).data;
-                // Average hash: calcular brillo promedio
+                let alpha = '';
                 let totalBrightness = 0;
                 const brightnesses = [];
                 for (let i = 0; i < data.length; i += 4) {
-                    const b = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+                    alpha += (data[i + 3] >> 4).toString(16);
+                    const b = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) * data[i + 3] / 255;
                     brightnesses.push(b);
                     totalBrightness += b;
                 }
@@ -1007,7 +738,7 @@ async function getImageFingerprint(url) {
                 // Generar hash binario
                 let hash = '';
                 brightnesses.forEach(b => { hash += b >= avg ? '1' : '0'; });
-                resolve(hash);
+                resolve(alpha + hash);
             } catch (e) {
                 // CORS u otro error: usar URL como fallback
                 resolve('url:' + url);
@@ -1042,7 +773,7 @@ async function removeDuplicateIcons(results) {
         if (!fp.startsWith('url:') && !fp.startsWith('err:')) {
             for (const existingFp of fingerprints) {
                 if (!existingFp.startsWith('url:') && !existingFp.startsWith('err:')) {
-                    if (hammingDistance(fp, existingFp) <= THRESHOLD) {
+                    if (fp.slice(0, 64) === existingFp.slice(0, 64) && hammingDistance(fp, existingFp) <= THRESHOLD) {
                         isDuplicate = true;
                         break;
                     }
@@ -1640,9 +1371,7 @@ function applyEffectFromPanel() {
         ctx.closePath(); ctx.fill();
         ctx.globalCompositeOperation = 'source-in';
         ctx.drawImage(currentImage, 0, 0);
-        const img = new Image();
-        img.onload = () => updateActiveLayerImage(img, 'Cuadro Redondeado');
-        img.src = canvas.toDataURL('image/png');
+        commitLayerCanvas(canvas, 'Cuadro Redondeado');
         return;
     }
 
@@ -1667,9 +1396,7 @@ function applyEffectFromPanel() {
         const s = Math.min((size-pad*2)/currentImage.width, (size-pad*2)/currentImage.height);
         const ox = (size - currentImage.width*s)/2, oy = (size - currentImage.height*s)/2;
         ctx.drawImage(currentImage, ox, oy, currentImage.width*s, currentImage.height*s);
-        const img = new Image();
-        img.onload = () => updateActiveLayerImage(img, 'iOS Squircle');
-        img.src = canvas.toDataURL('image/png');
+        commitLayerCanvas(canvas, 'iOS Squircle');
         return;
     }
 
@@ -1686,9 +1413,7 @@ function applyEffectFromPanel() {
         ctx.fillStyle = bgCol; ctx.fill();
         const pad = size * padPct;
         ctx.drawImage(currentImage, pad, pad, size-pad*2, size-pad*2);
-        const img = new Image();
-        img.onload = () => updateActiveLayerImage(img, 'Android Adaptive');
-        img.src = canvas.toDataURL('image/png');
+        commitLayerCanvas(canvas, 'Android Adaptive');
         return;
     }
 
@@ -1710,9 +1435,7 @@ function applyEffectFromPanel() {
         ctx.fillStyle = bgCol; ctx.fill();
         const pad = size * padPct;
         ctx.drawImage(currentImage, pad, pad, size-pad*2, size-pad*2);
-        const img = new Image();
-        img.onload = () => updateActiveLayerImage(img, 'Windows Tile');
-        img.src = canvas.toDataURL('image/png');
+        commitLayerCanvas(canvas, 'Windows Tile');
         return;
     }
 
@@ -1763,9 +1486,7 @@ function applyEffectFromPanel() {
         drawSq(5);
         ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1.5; ctx.stroke();
 
-        const img = new Image();
-        img.onload = () => updateActiveLayerImage(img, 'macOS Big Sur');
-        img.src = canvas.toDataURL('image/png');
+        commitLayerCanvas(canvas, 'macOS Big Sur');
         return;
     }
 
@@ -1884,9 +1605,7 @@ function applyEffectFromPanel() {
         ctx.drawImage(currentImage, iconX, iconY, iconSize, iconSize);
         ctx.globalAlpha = 1.0;
 
-        const img = new Image();
-        img.onload = () => updateActiveLayerImage(img, 'macOS Folder');
-        img.src = canvas.toDataURL('image/png');
+        commitLayerCanvas(canvas, 'macOS Folder');
         return;
     }
 }

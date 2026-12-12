@@ -25,6 +25,7 @@ BUILD = hashlib.sha256(Path(__file__).read_bytes() + (ROOT / 'model_health.py').
 sys.path.insert(0, str(ROOT / '.runtime'))
 KEYS, CATALOG, CACHE_TIME, CUSTOM = {}, [], 0, ''
 GENERATION_PROGRESS = {}
+CANCELLED_GENERATIONS = {}
 HF_TRANSPORT_READY = False
 ACTIVE_SERVICE, ACTIVE_REQUESTS = None, 0
 LOCK = threading.RLock()
@@ -204,13 +205,17 @@ def discover(provider, key):
             if not re.search(r'(?:embed|rerank|reward|guard|flux|diffusion)', ident):
                 found.append(model(provider, ident, vision=bool(re.search(r'(?:vision|(?:^|[-/])vl(?:$|[-/])|vila|neva|paligemma)', ident)), agent=True))
     elif provider == 'custom':
-        for entry in request(CUSTOM + '/models', key, timeout=25).get('data', []):
+        with LOCK:
+            if not CUSTOM or key != KEYS.get('custom'):
+                return []
+            custom_url = CUSTOM
+        for entry in request(custom_url + '/models', key, timeout=25).get('data', []):
             if not usable(entry, entry['id']):
                 continue
             arch = entry.get('architecture', {})
             outputs = arch.get('output_modalities', entry.get('output_modalities', []))
             inputs = arch.get('input_modalities', entry.get('input_modalities', []))
-            found.append(model(provider, entry['id'], image='image' in outputs, vision='image' in inputs,
+            found.append(model(provider, entry['id'], image='image' in outputs, vision='image' not in outputs and 'image' in inputs,
                                agent='image' not in outputs, protocol='standard-image' if 'image' in outputs else 'chat'))
     return found
 
@@ -220,7 +225,7 @@ def catalog(refresh=False):
     with LOCK:
         if not refresh and CATALOG and time.time() - CACHE_TIME < 300:
             return {'models': [m for m in CATALOG if HEALTH.allowed(m['key'])], 'errors': {}, 'unavailableModels': HEALTH.exclusions()}
-        configured = dict(KEYS)
+        configured, custom_url = dict(KEYS), CUSTOM
     models, errors = [], {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
         futures = {pool.submit(discover, p, k): p for p, k in configured.items()}
@@ -231,6 +236,8 @@ def catalog(refresh=False):
             except Exception as error:
                 errors[provider] = str(error) if isinstance(error, ServiceError) else 'No se pudo consultar el catálogo.'
     with LOCK:
+        if configured != KEYS or custom_url != CUSTOM:
+            raise ServiceError('La configuración cambió. Actualiza los modelos.', 409)
         CATALOG, CACHE_TIME = models, time.time()
     return {'models': models, 'errors': errors, 'unavailableModels': HEALTH.exclusions()}
 
@@ -271,7 +278,8 @@ def check_generation_model(chosen):
         raise ServiceError('El modelo está excluido.', 404, 'unavailable')
     if HEALTH.preflights.get(name, 0) > time.time():
         return
-    key = KEYS.get(p, '')
+    with LOCK:
+        key, custom_url = KEYS.get(p, ''), CUSTOM
     if p == 'gemini':
         entry = request(GEMINI + '/models/' + ident, key, gemini=True, timeout=12)
         if not HEALTH.observe(entry, name):
@@ -301,7 +309,7 @@ def check_generation_model(chosen):
         except Exception:
             pass
     elif p == 'custom':
-        entries = request(CUSTOM + '/models', key, timeout=12).get('data', [])
+        entries = request(custom_url + '/models', key, timeout=12).get('data', [])
         entry = next((e for e in entries if e.get('id') == ident), None)
         if not entry or not HEALTH.observe(entry, name):
             raise ServiceError('Este modelo ya no está disponible.', 404, 'unavailable')
@@ -321,16 +329,24 @@ def quarantine(chosen, error):
                        'access' if error.status == 403 else 'runtime')
 
 
+def check_cancelled(request_id):
+    with LOCK:
+        if request_id in CANCELLED_GENERATIONS:
+            raise ServiceError('Solicitud cancelada.', 409, 'cancelled')
+
+
 def generate(body):
     prompt = str(body.get('prompt', '')).strip()
     if not prompt or len(prompt) > 8000:
         raise ServiceError('Describe el icono en un máximo de 8000 caracteres.')
     reference_image(body.get('reference'))
+    request_id = str(body.get('requestId', ''))
+    check_cancelled(request_id)
     choices = candidate_models(body, 'image')
     if not choices:
+        check_cancelled(request_id)
         catalog(True)
         choices = candidate_models(body, 'image')
-    request_id = str(body.get('requestId', ''))
     trace = []
     def progress(chosen, phase, reason='', status=None, kind='', retry_after=0):
         trace.append({'provider': chosen['provider'], 'model': chosen['name'], 'phase': phase, 'reason': reason, 'status': status,
@@ -344,6 +360,7 @@ def generate(body):
                     GENERATION_PROGRESS[request_id] = {'updated': time.time(), 'steps': list(trace)}
     attempts, skipped, deadline, last = 0, 0, time.monotonic() + 165, None
     for chosen in choices[:24]:
+        check_cancelled(request_id)
         remaining = deadline - time.monotonic()
         if attempts >= 6 or remaining < 20:
             break
@@ -354,6 +371,7 @@ def generate(body):
             progress(chosen, 'checking')
             check_generation_model(chosen)
         except ServiceError as error:
+            check_cancelled(request_id)
             if error.kind not in ('retired', 'unavailable', 'temporary', 'provider_access', 'parameters', 'uncertain'):
                 raise
             quarantine(chosen, error)
@@ -365,11 +383,14 @@ def generate(body):
             break
         try:
             progress(chosen, 'generating')
+            check_cancelled(request_id)
             result = generate_once(body, chosen, min(90, max(10, deadline - time.monotonic())))
+            check_cancelled(request_id)
             progress(chosen, 'completed')
             result.update(fallback=attempts > 1 or skipped > 0, attempts=attempts, unavailableModels=HEALTH.exclusions(), steps=trace)
             return result
         except ServiceError as error:
+            check_cancelled(request_id)
             # An ambiguous timeout may already have created a billable image.
             if error.kind not in ('retired', 'unavailable', 'temporary', 'provider_access', 'parameters'):
                 progress(chosen, 'stopped', str(error), error.status, error.kind, error.retry_after)
@@ -446,7 +467,9 @@ def generate_once(body, chosen, timeout):
     if not prompt or len(prompt) > 8000:
         raise ServiceError('Describe el icono en un máximo de 8000 caracteres.')
     ref = reference_image(body.get('reference'))
-    key, ident, protocol = KEYS.get(chosen['provider'], ''), chosen['id'], chosen['protocol']
+    with LOCK:
+        key, custom_url = KEYS.get(chosen['provider'], ''), CUSTOM
+    ident, protocol = chosen['id'], chosen['protocol']
     prompt += '\nCreate a single centered square app icon, legible at small sizes, clean silhouette, no mockup, no watermark.'
     if protocol == 'gemini':
         parts = [{'text': prompt}]
@@ -514,7 +537,7 @@ def generate_once(body, chosen, timeout):
     else:
         if ref:
             raise ServiceError('Este endpoint compatible no admite imágenes de referencia.')
-        data = request(CUSTOM + '/images/generations', key, {'model': ident, 'prompt': prompt, 'size': '1024x1024', 'response_format': 'b64_json', 'n': 1}, timeout=timeout)
+        data = request(custom_url + '/images/generations', key, {'model': ident, 'prompt': prompt, 'size': '1024x1024', 'response_format': 'b64_json', 'n': 1}, timeout=timeout)
         images = [image_result(o['b64_json']) for o in data.get('data', []) if o.get('b64_json')]
     if not images:
         raise ServiceError('El modelo no devolvió imágenes. Ajusta la descripción o selecciona otro modelo.')
@@ -523,7 +546,9 @@ def generate_once(body, chosen, timeout):
 
 def chat(body, instruction):
     chosen = select_model(body, 'agent')
-    key, ref = KEYS.get(chosen['provider'], ''), reference_image(body.get('reference'))
+    with LOCK:
+        key, custom_url = KEYS.get(chosen['provider'], ''), CUSTOM
+    ref = reference_image(body.get('reference'))
     prompt = instruction + '\nUSER REQUEST:\n' + str(body.get('prompt', ''))[:12000]
     if chosen['provider'] == 'gemini':
         parts = [{'text': prompt}]
@@ -534,7 +559,7 @@ def chat(body, instruction):
         text = ''.join(p.get('text', '') for c in data.get('candidates', []) for p in c.get('content', {}).get('parts', []))
     else:
         content = prompt if not ref else [{'type': 'text', 'text': prompt}, {'type': 'image_url', 'image_url': {'url': ref['url']}}]
-        endpoint = {'openrouter': ROUTER, 'huggingface': HF_CHAT, 'nvidia': NVIDIA, 'custom': CUSTOM}[chosen['provider']]
+        endpoint = {'openrouter': ROUTER, 'huggingface': HF_CHAT, 'nvidia': NVIDIA, 'custom': custom_url}[chosen['provider']]
         data = request(endpoint + '/chat/completions', key, {'model': chosen['id'], 'messages': [{'role': 'user', 'content': content}], 'temperature': 0.2, 'max_tokens': 5000})
         text = data.get('choices', [{}])[0].get('message', {}).get('content', '')
     try:
@@ -549,22 +574,29 @@ def chat(body, instruction):
 def dispatch(route, body):
     global CUSTOM, CACHE_TIME, CATALOG
     if route == 'config':
-        url = str(body.get('baseURL', CUSTOM)).rstrip('/')
+        url = str(body.get('baseURL', '')).strip().rstrip('/')
         if url:
             parsed = urllib.parse.urlparse(url)
             if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
                 raise ServiceError('El endpoint compatible debe ser una URL HTTPS sin credenciales.')
+        keys = {}
+        for provider, value in body.get('keys', {}).items():
+            if provider in ('gemini', 'openrouter', 'huggingface', 'nvidia', 'custom') and isinstance(value, str) and value.strip():
+                if len(value) > 4096 or '\n' in value or '\r' in value:
+                    raise ServiceError('La API key no es válida.')
+                keys[provider] = value.strip()
         with LOCK:
+            if 'baseURL' not in body:
+                url = CUSTOM
+            if url != CUSTOM and url and 'custom' in KEYS and 'custom' not in keys and not body.get('forget'):
+                raise ServiceError('Escribe la API key del nuevo proveedor compatible para cambiar de dirección.')
             if body.get('forget'):
                 for provider in KEYS:
                     HEALTH.provider_reset(provider)
                 KEYS.clear()
-            for provider, value in body.get('keys', {}).items():
-                if provider in ('gemini', 'openrouter', 'huggingface', 'nvidia', 'custom') and isinstance(value, str) and value.strip():
-                    if len(value) > 4096 or '\n' in value or '\r' in value:
-                        raise ServiceError('La API key no es válida.')
-                    KEYS[provider] = value.strip()
-                    HEALTH.provider_reset(provider)
+            for provider, value in keys.items():
+                KEYS[provider] = value
+                HEALTH.provider_reset(provider)
             CUSTOM = url
             if 'custom' in KEYS and not CUSTOM:
                 KEYS.pop('custom')
@@ -574,6 +606,17 @@ def dispatch(route, body):
         return catalog(body.get('refresh', False))
     if route == 'generate':
         return generate(body)
+    if route == 'cancel-generation':
+        request_id = str(body.get('requestId', ''))
+        if not re.fullmatch(r'[a-f0-9]{32}', request_id):
+            raise ServiceError('Identificador de generación inválido.')
+        with LOCK:
+            now = time.monotonic()
+            for key, timestamp in list(CANCELLED_GENERATIONS.items()):
+                if now - timestamp > 600:
+                    CANCELLED_GENERATIONS.pop(key)
+            CANCELLED_GENERATIONS[request_id] = now
+        return {'cancelled': True}
     if route == 'generation-status':
         with LOCK:
             return {'steps': list(GENERATION_PROGRESS.get(str(body.get('requestId', '')), {}).get('steps', []))}
@@ -630,7 +673,7 @@ def live_state():
                 for name in ('KEYS', 'CUSTOM', 'LOCK', 'GENERATION_PROGRESS'):
                     setattr(module, name, state[name])
                 module.HEALTH = module.ModelHealth(state['HEALTH'].path)
-                module.HEALTH.__dict__.update(state['HEALTH'].__dict__)
+                module.HEALTH.providers.update(state['HEALTH'].providers)
                 module.ServiceError = ServiceError
                 ACTIVE_SERVICE = module
                 state = vars(module)

@@ -3,6 +3,7 @@
 let imageLoadVersion = 0;
 let sourceName = 'Icono';
 let exportBusy = false;
+const MAX_PROJECT_BYTES = 96 * 1024 * 1024;
 const DEFAULT_EDITS = JSON.parse(JSON.stringify(imageEdits));
 const PROFILES = {
     windows: { sizes: [16, 24, 32, 48, 64, 128, 256], formats: ['ico'] },
@@ -252,6 +253,7 @@ async function exportIcons() {
     exportBusy = true; updateWorkspace();
     setAppStatus('Preparando descarga…');
     try {
+        if (!await finishEdits()) return;
         const canvases = options.sizes.map(createIconCanvas);
         const files = [];
         if (options.ico) files.push({ name: `${options.name}.ico`, blob: await buildICO(canvases) });
@@ -291,20 +293,43 @@ function serializeProject() {
     };
 }
 
-function saveProject() {
+function packProject(project) {
+    const images = [], ids = new Map();
+    const ref = src => {
+        if (!src) return null;
+        if (!ids.has(src)) ids.set(src, images.push(src) - 1);
+        return ids.get(src);
+    };
+    return { ...project, version: 3, images, image: ref(project.image), original: ref(project.original),
+        overlay: ref(project.overlay), layers: project.layers.map(layer => ({ ...layer,
+            image: ref(layer.image), baseImage: ref(layer.baseImage),
+            mask: layer.mask ? { ...layer.mask, alpha: ref(layer.mask.alpha) } : null })) };
+}
+
+async function saveProject() {
     if (!currentImage) return;
     try {
-        const project = serializeProject();
-        downloadBlob(new Blob([JSON.stringify(project)], { type: 'application/json' }), `${project.export.name}.alioth.json`);
+        if (!await finishEdits()) return;
+        const project = packProject(validateProject(serializeProject()));
+        const file = new Blob([JSON.stringify(project)], { type: 'application/json' });
+        if (file.size > MAX_PROJECT_BYTES) {
+            setAppStatus('El proyecto supera 96 MB. Reduce el tamaño de las imágenes o la cantidad de capas.', true);
+            return;
+        }
+        downloadBlob(file, `${project.export.name}.alioth.json`);
         setAppStatus('Proyecto preparado para guardar. Ábrelo después para continuar editando.');
     } catch (error) { setAppStatus('No se pudo guardar el proyecto. Intenta cargar de nuevo la imagen.', true); }
 }
 
 function validateProject(project) {
     const invalid = () => { throw new Error('El archivo no es un proyecto ALIOTH válido.'); };
-    if (!project || project.app !== 'ALIOTH Icon Converter' || ![1, 2].includes(project.version) ||
+    if (!project || project.app !== 'ALIOTH Icon Converter' || ![1, 2, 3].includes(project.version) ||
         !Array.isArray(project.layers) || !project.layers.length || project.layers.length > 100) invalid();
     const imageSource = src => {
+        if (project.version === 3) {
+            if (!Array.isArray(project.images) || !Number.isInteger(src) || src < 0 || src >= project.images.length) invalid();
+            src = project.images[src];
+        }
         if (typeof src !== 'string' || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(src)) invalid();
         return src;
     };
@@ -339,7 +364,7 @@ function validateProject(project) {
             image: imageSource(layer.image), baseImage: imageSource(layer.baseImage), visible: bool(layer.visible),
             opacity: number(layer.opacity, 0, 100), effects: effects(layer.effects),
             mask: layer.mask ? { alpha: imageSource(layer.mask.alpha), feather: number(layer.mask.feather, 0, 6), choke: number(layer.mask.choke, 0, 3) } : null })),
-        overlay: project.overlay ? imageSource(project.overlay) : null,
+        overlay: project.overlay || project.overlay === 0 ? imageSource(project.overlay) : null,
         export: { sizes: [...new Set(options.sizes)], name: safeFilename(options.name), ico: bool(options.ico), png: bool(options.png),
             webp: bool(options.webp), zip: bool(options.zip), background: color(options.background),
             profile: Object.hasOwn(PROFILES, options.profile) ? options.profile : 'custom' },
@@ -359,12 +384,17 @@ function validateProject(project) {
 
 async function restoreProjectSnapshot(input, version = ++imageLoadVersion) {
     const project = validateProject(input);
+    const cache = new Map();
+    const load = src => {
+        if (!cache.has(src)) cache.set(src, decodeImage(src));
+        return cache.get(src);
+    };
     const [image, original, overlay, loadedLayers] = await Promise.all([
-        decodeImage(project.image), decodeImage(project.original),
-        project.overlay ? decodeImage(project.overlay) : null,
+        load(project.image), load(project.original),
+        project.overlay ? load(project.overlay) : null,
         Promise.all(project.layers.map(async layer => ({ ...layer,
-            image: await decodeImage(layer.image), baseImage: await decodeImage(layer.baseImage),
-            mask: layer.mask ? { ...layer.mask, alpha: await decodeImage(layer.mask.alpha) } : null })))
+            image: await load(layer.image), baseImage: await load(layer.baseImage),
+            mask: layer.mask ? { ...layer.mask, alpha: await load(layer.mask.alpha) } : null })))
     ]);
     if (version !== imageLoadVersion) return false;
     compositionVersion++;
@@ -388,9 +418,11 @@ async function restoreProjectSnapshot(input, version = ++imageLoadVersion) {
 async function openProject(file) {
     const version = ++imageLoadVersion;
     try {
-        if (file.size > 96 * 1024 * 1024) throw new Error('El proyecto supera 96 MB.');
+        if (file.size > 144 * 1024 * 1024) return setAppStatus('El proyecto supera 144 MB.', true);
         setAppStatus('Abriendo proyecto…');
-        if (!await restoreProjectSnapshot(JSON.parse(await file.text()), version)) return;
+        const project = JSON.parse(await file.text());
+        if (project?.version === 3 && file.size > MAX_PROJECT_BYTES) return setAppStatus('El proyecto supera 96 MB.', true);
+        if (!await restoreProjectSnapshot(project, version)) return;
         imageHistory = []; historyIndex = -1; saveToHistory();
         setAppStatus('Proyecto abierto. Puedes continuar editando.');
     } catch { if (version === imageLoadVersion) setAppStatus('No se pudo abrir el proyecto. Comprueba que sea un archivo ALIOTH válido.', true); }

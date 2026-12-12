@@ -142,10 +142,7 @@ defineAgentTool('add_color_layer', 'Añadir capa de color', { color: hex('#8895f
     if (a.behind) { layers.pop(); layers.unshift(layer); activeLayerIndex++; } else activeLayerIndex = layers.length - 1;
     renderLayers(); await composeLayers();
 });
-defineAgentTool('merge_layers', 'Aplanar capas visibles', {}, async () => {
-    await composeLayers(); const image = currentImage;
-    layers = []; layerIdCounter = 0; createLayerFromImage(image, 'Composición'); activeLayerIndex = 0; originalImage = image; renderLayers();
-});
+defineAgentTool('merge_layers', 'Aplanar capas visibles', {}, () => mergeLayers(true));
 
 defineAgentTool('adjust', 'Ajustar colores y opacidad', { brightness: num(-100, 100, 0), contrast: num(-100, 100, 0), saturation: num(-100, 100, 0),
     opacity: num(0, 100, 100), grayscale: boolean(false), sepia: boolean(false), invert: boolean(false) }, async a => {
@@ -389,7 +386,7 @@ async function executeAgentPlan() {
     if (agentSession.busy || !agentSession.plan) return;
     if (agentSession.signature !== agentSignature()) { aiFeedback('agentStatus', 'El proyecto cambió. Prepara un nuevo plan.', true); aiElement('btnAgentExecute').disabled = true; return; }
     const plan = validateAgentPlan(agentSession.plan);
-    agentSession.backup = currentImage ? { project: serializeProject() } : { empty: true };
+    agentSession.backup = currentImage ? { project: packProject(serializeProject()) } : { empty: true };
     agentSession.backup.favorites = structuredClone(favorites);
     agentSession.backup.presets = readStoredJSON('iconPresets', {});
     const controller = new AbortController(); agentSession.controller = controller; setAgentBusy(true);
@@ -435,11 +432,15 @@ aiElement('btnAgentUndo').addEventListener('click', async () => {
     setAgentBusy(true);
     try {
         if (agentSession.backup.empty) { imageLoadVersion++; compositionVersion++; resetAppState(); updateWorkspace(); }
-        else { const text = JSON.stringify(agentSession.backup.project); await openProject({ size: new Blob([text]).size, text: async () => text }); }
+        else {
+            if (!await restoreProjectSnapshot(agentSession.backup.project)) return;
+            imageHistory = []; historyIndex = -1; saveToHistory();
+        }
         favorites = agentSession.backup.favorites; writeStoredJSON('iconFavorites', favorites); renderFavorites();
         writeStoredJSON('iconPresets', agentSession.backup.presets); loadPresetList();
         agentSession.backup = null; agentSession.plan = null; aiFeedback('agentStatus', 'Proyecto restaurado al estado anterior al lote.');
-    } finally { setAgentBusy(false); }
+    } catch { aiFeedback('agentStatus', 'No se pudo restaurar el proyecto. Se conserva la copia del lote.', true); }
+    finally { setAgentBusy(false); }
 });
 
 for (const type of ['keydown', 'paste', 'drop', 'dragover']) document.addEventListener(type, event => {

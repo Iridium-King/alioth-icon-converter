@@ -224,6 +224,29 @@ let layerComposition = Promise.resolve();
 let compositionVersion = 0;
 let editRenderVersion = 0;
 let editRender = Promise.resolve();
+const pendingEdits = new Set();
+
+function trackEdit(task) {
+    pendingEdits.add(task);
+    task.then(() => pendingEdits.delete(task), error => {
+        pendingEdits.delete(task);
+        setAppStatus(error.message || 'No se pudo aplicar el cambio.', true);
+    });
+    return task;
+}
+
+function queueLayerEdit(layer, apply) {
+    const task = editRender.then(() => layers.includes(layer) && apply());
+    editRender = task.catch(() => {});
+    return trackEdit(task);
+}
+
+async function finishEdits() {
+    const version = imageLoadVersion;
+    await Promise.all([debouncedApplyEdits.flush(), ...pendingEdits]);
+    await layerComposition;
+    return version === imageLoadVersion && !!currentImage;
+}
 
 // Selector de área para efectos
 let areaSelectionMode = null;
@@ -237,7 +260,7 @@ let historyCaptureTimer;
 
 function saveToHistory() {
     if (!currentImage || historyRestoring || typeof serializeProject !== 'function') return;
-    const state = validateProject(serializeProject());
+    const state = packProject(validateProject(serializeProject()));
     if (imageHistory[historyIndex] && JSON.stringify(state) === JSON.stringify(imageHistory[historyIndex])) return;
     imageHistory = imageHistory.slice(0, historyIndex + 1);
     imageHistory.push(state);
@@ -250,8 +273,7 @@ function captureHistorySoon() {
     clearTimeout(historyCaptureTimer);
     if (historyRestoring) return;
     historyCaptureTimer = setTimeout(async () => {
-        await layerComposition.catch(() => {});
-        saveToHistory();
+        if (await finishEdits().catch(() => false)) saveToHistory();
     }, 120);
 }
 
@@ -268,7 +290,7 @@ async function navigateHistory(offset) {
     if (historyRestoring || historyNavigating || !currentImage) return;
     historyNavigating = true;
     try {
-        await debouncedApplyEdits.flush(); await layerComposition;
+        if (!await finishEdits()) return;
         saveToHistory();
         const target = historyIndex + offset;
         if (target < 0 || target >= imageHistory.length) return;

@@ -72,7 +72,7 @@ headerTabs.forEach(tab => {
         if (file) {
             if (currentImage && e.target !== dropzoneBox && !e.target.closest('#dropzoneBox')) {
                 // Overlay automático
-                loadOverlayImage(file);
+                trackEdit(loadOverlayImage(file));
             } else {
                 processImage(file);
             }
@@ -535,9 +535,16 @@ select1024Header.addEventListener('click', () => syncAllSizeUI([1024]));
 
 // ===== EDIT CONTROLS (con debounce para rendimiento) =====
 const debouncedApplyEdits = (() => {
-    let timer;
-    const apply = () => { clearTimeout(timer); timer = setTimeout(() => { timer = null; applyAllEdits(); }, 50); };
-    apply.flush = () => { if (timer) { clearTimeout(timer); timer = null; return applyAllEdits(); } return editRender; };
+    let timer, render, target;
+    const apply = () => {
+        if (timer && target !== layers[activeLayerIndex]) apply.flush();
+        clearTimeout(timer);
+        const layer = layers[activeLayerIndex], edits = { ...imageEdits };
+        target = layer;
+        render = () => { timer = null; return applyAllEdits(layer, edits); };
+        timer = setTimeout(render, 50);
+    };
+    apply.flush = () => { if (!timer) return editRender; clearTimeout(timer); return render(); };
     return apply;
 })();
 
@@ -566,12 +573,16 @@ effectOpacity.addEventListener('input', (e) => {
 });
 
 // Rotar/voltear la imagen de la capa activa directamente (preserva efectos aplicados)
-async function applyTransformToLayer(rotDeg, flipHorizontal, flipVertical) {
+function applyTransformToLayer(rotDeg, flipHorizontal, flipVertical) {
     const layer = layers[activeLayerIndex];
-    if (!layer) return;
-    await transformLayer(layer, rotDeg, flipHorizontal, flipVertical);
-    originalImage = layer.baseImage;
-    renderLayers(); await composeLayers();
+    debouncedApplyEdits.flush();
+    return queueLayerEdit(layer, async () => {
+        await transformLayer(layer, rotDeg, flipHorizontal, flipVertical);
+        if (!layers.includes(layer)) return;
+        originalImage = layer.baseImage;
+        renderLayers();
+        await composeLayers();
+    });
 }
 
 rotateLeft.addEventListener('click', () => {
@@ -587,13 +598,13 @@ rotateRight.addEventListener('click', () => {
 flipH.addEventListener('click', () => {
     saveToHistory();
     currentFlipH = !currentFlipH;
-    applyTransformToLayer(0, true, false);  // flip delta only
+    applyTransformToLayer(0, true, false);
 });
 
 flipV.addEventListener('click', () => {
     saveToHistory();
     currentFlipV = !currentFlipV;
-    applyTransformToLayer(0, false, true);  // flip delta only
+    applyTransformToLayer(0, false, true);
 });
 
 // Los efectos grayscale, sepia e invert ahora usan el selector de área
@@ -733,7 +744,7 @@ if (btnSelectOverlay) {
 }
 overlayInput.addEventListener('change', (e) => {
     if (e.target.files[0]) {
-        loadOverlayImage(e.target.files[0]);
+        trackEdit(loadOverlayImage(e.target.files[0]));
     }
 });
 
@@ -860,11 +871,12 @@ applyText.addEventListener('click', () => {
     saveToHistory();
 
     const canvas = document.createElement('canvas');
-    canvas.width = currentImage.width;
-    canvas.height = currentImage.height;
+    const source = layers[activeLayerIndex].image;
+    canvas.width = source.width;
+    canvas.height = source.height;
     const ctx = canvas.getContext('2d');
 
-    ctx.drawImage(currentImage, 0, 0);
+    ctx.drawImage(source, 0, 0);
     ctx.globalAlpha = parseInt(textOpacity.value) / 100;
 
     const centerX = canvas.width / 2 + (canvas.width * textSettings.x / 100);
@@ -874,19 +886,8 @@ applyText.addEventListener('click', () => {
 
     ctx.globalAlpha = 1;
 
-    const newImg = new Image();
-    newImg.onload = () => {
-        currentImage = newImg;
-        if (layers.length > 0 && layers[activeLayerIndex]) {
-            layers[activeLayerIndex].image = newImg;
-            renderLayers();
-            composeLayers();
-        } else {
-            showPreview();
-        }
-        textModal.classList.remove('active');
-    };
-    newImg.src = canvas.toDataURL('image/png');
+    commitLayerCanvas(canvas);
+    textModal.classList.remove('active');
 });
 
 document.getElementById('resetTextPos').addEventListener('click', () => {
@@ -1254,7 +1255,8 @@ document.addEventListener('pointerup', () => {
 
 document.addEventListener('pointercancel', () => { cropState.isDragging = false; _cropHDrag = _cropMDrag = _cropDrawStart = null; });
 
-applyCrop.addEventListener('click', async () => {
+applyCrop.addEventListener('click', () => trackEdit(applyCropSelection()));
+async function applyCropSelection() {
     if (!cropState.active) return;
     applyCrop.disabled = true;
     const scaleX = currentImage.width / cropCanvas.width;
@@ -1271,7 +1273,7 @@ applyCrop.addEventListener('click', async () => {
         cropState.active = false;
     } catch { setAppStatus('No se pudo aplicar el recorte. Inténtalo de nuevo.', true); }
     finally { applyCrop.disabled = false; }
-});
+}
 
 // ===== BACKGROUND REMOVAL =====
 let automaticBackgroundPreview = false;
@@ -1662,7 +1664,8 @@ document.getElementById('autoRemoveBackground').addEventListener('click', () => 
     automaticBackgroundPreview = true; saveEditorState();
 });
 
-applyRemoval.addEventListener('click', async () => {
+applyRemoval.addEventListener('click', () => trackEdit(applyLayerMask()));
+async function applyLayerMask() {
     if (!originalImageData || applyRemoval.disabled || !layers[activeLayerIndex]) return;
     applyRemoval.disabled = true;
     const layer = layers[activeLayerIndex];
@@ -1676,7 +1679,7 @@ applyRemoval.addEventListener('click', async () => {
         saveToHistory(); setAppStatus('Fondo aplicado. Puedes volver a editar la máscara desde la capa.');
     } catch { setAppStatus('No se pudo aplicar la máscara. Inténtalo de nuevo.', true); }
     finally { applyRemoval.disabled = false; }
-});
+}
 
 // ===== PREVIEW =====
 function showPreview() {
@@ -1900,6 +1903,7 @@ presetList.addEventListener('change', (e) => {
 
     if (!preset) return;
 
+    const flipX = currentFlipH !== !!preset.flipH, flipY = currentFlipV !== !!preset.flipV;
     imageEdits = { ...imageEdits, ...preset.edits };
     currentRotation = preset.rotation || 0;
     currentFlipH = preset.flipH || false;
@@ -1918,23 +1922,25 @@ presetList.addEventListener('change', (e) => {
     roundVal.textContent = imageEdits.roundCorners || 0;
     transparentBg.checked = imageEdits.transparentBg;
 
+    if (flipX || flipY) applyTransformToLayer(0, flipX, flipY);
     applyAllEdits();
 });
 
 deletePreset.addEventListener('click', () => {
-    const name = presetList.value;
-    if (!name) {
-        alert('Selecciona un preset primero');
+    if (!presetList.value.startsWith('USER:')) {
+        setAppStatus('Selecciona uno de tus presets para eliminarlo.', true);
         return;
     }
+    const name = presetList.value.slice(5);
 
     if (!confirm(`¿Eliminar preset "${name}"?`)) return;
 
     const presets = readStoredJSON('iconPresets', {});
+    if (!Object.hasOwn(presets, name)) return;
     delete presets[name];
-    writeStoredJSON('iconPresets', presets);
+    if (!writeStoredJSON('iconPresets', presets)) return;
     loadPresetList();
-    alert('Preset eliminado!');
+    setAppStatus('Preset eliminado.');
 });
 
 
@@ -2522,8 +2528,8 @@ layersPanelToggle.addEventListener('click', () => {
 });
 
 // Crear capa desde imagen actual
-function createLayerFromImage(img, name = null) {
-    const layer = {
+function makeLayer(img, name) {
+    return {
         id: layerIdCounter++,
         name: name || `Capa ${layers.length + 1}`,
         image: img,
@@ -2540,34 +2546,61 @@ function createLayerFromImage(img, name = null) {
             invert: false
         }
     };
+}
+
+function createLayerFromImage(img, name = null) {
+    const layer = makeLayer(img, name);
     layers.push(layer);
     return layer;
 }
 
-// Actualizar capa activa con nueva imagen (para efectos)
-function updateActiveLayerImage(img, effectName = null, isMask = false) {
-    if (layers.length === 0) {
-        // Si no hay capas, crear una nueva
-        createLayerFromImage(img, effectName || 'Capa 1');
-        activeLayerIndex = 0;
-    } else {
-        // Actualizar la capa activa
-        layers[activeLayerIndex].image = img;
-        if (!isMask) {
-            layers[activeLayerIndex].baseImage = img;
-        }
-        if (effectName && !layers[activeLayerIndex].name.includes('Efecto')) {
-            layers[activeLayerIndex].name += ` + ${effectName}`;
-        }
-    }
+async function addCanvasLayer(canvas, name) {
+    const version = imageLoadVersion;
+    const img = await decodeImage(canvas.toDataURL());
+    if (version !== imageLoadVersion) return;
+    createLayerFromImage(img, name + ' ' + (layers.length + 1));
+    activeLayerIndex = layers.length - 1;
+    renderLayers();
+    await composeLayers();
+}
 
-    // Actualizar la visualización
+function commitLayerCanvas(canvas, effectName, isMask = false) {
+    const layer = layers[activeLayerIndex];
+    debouncedApplyEdits.flush();
+    return queueLayerEdit(layer, async () => {
+        const img = await decodeImage(canvas.toDataURL('image/png'));
+        if (layers.includes(layer)) return updateActiveLayerImage(img, effectName, isMask, layer);
+    });
+}
+
+function updateActiveLayerImage(img, effectName = null, isMask = false, layer = layers[activeLayerIndex]) {
+    if (!layer) return Promise.resolve();
+    layer.image = img;
+    if (!isMask) layer.baseImage = img;
+    if (effectName && !layer.name.includes('Efecto')) layer.name += ' + ' + effectName;
     renderLayers();
     return composeLayers();
 }
 
+const layerOpacity = document.getElementById('layerOpacity');
+function syncLayerOpacity() {
+    const opacity = layers[activeLayerIndex]?.effects.opacity ?? 100;
+    layerOpacity.value = opacity;
+    document.getElementById('layerOpacityVal').textContent = opacity;
+}
+
+layerOpacity.addEventListener('input', () => {
+    const layer = layers[activeLayerIndex];
+    if (!layer) return;
+    layer.opacity = layer.effects.opacity = Number(layerOpacity.value);
+    renderLayers();
+    composeLayers();
+});
+
 // Renderizar lista de capas
 function renderLayers() {
+    syncLayerOpacity();
+    deleteLayerBtn.disabled = layers.length <= 1;
     layersList.innerHTML = '';
     layers.forEach((layer, index) => {
         const item = document.createElement('div');
@@ -2623,6 +2656,10 @@ function renderLayers() {
             slider.oninput = () => {
                 val.textContent = slider.value;
                 layer.effects[key] = parseInt(slider.value);
+                if (key === 'opacity') {
+                    layer.opacity = layer.effects.opacity;
+                    if (index === activeLayerIndex) syncLayerOpacity();
+                }
                 composeLayers();
             };
 
@@ -2708,11 +2745,7 @@ function renderLayers() {
     });
 }
 
-// Componer capas en imagen final
-function composeLayers() {
-    const version = ++compositionVersion;
-    if (layers.length === 0) return Promise.resolve();
-
+function renderLayerStack(stack) {
     const canvas = document.createElement('canvas');
     const baseLayer = layers[0];
     canvas.width = baseLayer.image.width;
@@ -2722,7 +2755,7 @@ function composeLayers() {
     // CRÍTICO: limpiar con transparencia total antes de componer
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    layers.forEach(layer => {
+    stack.forEach(layer => {
         if (!layer.visible) return;
 
         const tempCanvas = document.createElement('canvas');
@@ -2776,19 +2809,19 @@ function composeLayers() {
         ctx.drawImage(tempCanvas, 0, 0);
     });
 
-    layerComposition = new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => {
-            if (version === compositionVersion) {
-                currentImage = img;
-                if (!editorModal.classList.contains('active')) setupEditCanvas(img);
-                captureHistorySoon();
-                showPreview();
-            }
-            resolve();
-        };
-        img.onerror = () => reject(new Error('No se pudieron componer las capas.'));
-        img.src = canvas.toDataURL();
+    return canvas;
+}
+
+function composeLayers() {
+    const version = ++compositionVersion;
+    if (!layers.length) return Promise.resolve();
+    const canvas = renderLayerStack(layers);
+    layerComposition = decodeImage(canvas.toDataURL()).then(img => {
+        if (version !== compositionVersion) return;
+        currentImage = img;
+        if (!editorModal.classList.contains('active')) setupEditCanvas(img);
+        captureHistorySoon();
+        showPreview();
     });
     return layerComposition;
 }
@@ -2848,14 +2881,7 @@ addLayerBtn.addEventListener('click', () => {
         ctx.fillStyle = color;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        const img = new Image();
-        img.onload = () => {
-            createLayerFromImage(img, `Color ${layers.length + 1}`);
-            activeLayerIndex = layers.length - 1;
-            renderLayers();
-            composeLayers();
-        };
-        img.src = canvas.toDataURL();
+        trackEdit(addCanvasLayer(canvas, 'Color'));
     };
 
     document.getElementById('newLayerTransparent').onclick = () => {
@@ -2868,14 +2894,7 @@ addLayerBtn.addEventListener('click', () => {
         const tCtx = canvas.getContext('2d');
         tCtx.clearRect(0, 0, size, size);
 
-        const img = new Image();
-        img.onload = () => {
-            createLayerFromImage(img, `Transparente ${layers.length + 1}`);
-            activeLayerIndex = layers.length - 1;
-            renderLayers();
-            composeLayers();
-        };
-        img.src = canvas.toDataURL('image/png');
+        trackEdit(addCanvasLayer(canvas, 'Transparente'));
     };
 
     document.getElementById('cancelNewLayer').onclick = () => {
@@ -2903,56 +2922,39 @@ duplicateLayerBtn.addEventListener('click', () => {
 });
 
 deleteLayerBtn.addEventListener('click', () => {
-    if (layers.length === 0 || activeLayerIndex < 0) return;
+    if (layers.length <= 1 || !layers[activeLayerIndex]) return;
+    saveToHistory();
     layers.splice(activeLayerIndex, 1);
     activeLayerIndex = Math.max(0, activeLayerIndex - 1);
     renderLayers();
-    if (layers.length > 0) {
-        composeLayers();
-    }
+    composeLayers();
 });
 
-// Fusionar capa activa con la inferior
-const mergeLayerBtn = document.getElementById('mergeLayer');
-mergeLayerBtn.addEventListener('click', () => {
-    if (layers.length < 2 || activeLayerIndex < 1) {
-        alert('Necesitas al menos 2 capas y la activa no puede ser la primera');
+async function mergeLayers(flatten = false) {
+    const selected = flatten ? layers.filter(layer => layer.visible) : layers.slice(activeLayerIndex - 1, activeLayerIndex + 1);
+    if (!selected.length || (!flatten && selected.length !== 2) || selected.some(layer => !layer.visible)) {
+        setAppStatus(flatten ? 'Se necesita una capa visible.' : 'Selecciona una capa visible sobre otra visible.', true);
         return;
     }
+    if (!await finishEdits()) return;
+    if (!selected.every(layer => layers.includes(layer))) return;
+    saveToHistory();
+    const version = compositionVersion;
+    const img = await decodeImage(renderLayerStack(selected).toDataURL());
+    if (version !== compositionVersion) return;
+    const first = selected[0];
+    const name = flatten ? 'Composición' : selected.map(layer => layer.name).join(' + ');
+    layers = layers.filter(layer => layer === first || !selected.includes(layer));
+    activeLayerIndex = layers.indexOf(first);
+    layers[activeLayerIndex] = makeLayer(img, name);
+    originalImage = img;
+    renderLayers();
+    await composeLayers();
+}
 
-    const currentLayer = layers[activeLayerIndex];
-    const belowLayer = layers[activeLayerIndex - 1];
-
-    // Crear canvas para fusionar
-    const canvas = document.createElement('canvas');
-    canvas.width = belowLayer.image.width;
-    canvas.height = belowLayer.image.height;
-    const ctx = canvas.getContext('2d');
-
-    // Dibujar capa inferior
-    ctx.drawImage(belowLayer.mask ? maskedLayerCanvas(belowLayer) : belowLayer.image, 0, 0);
-
-    // Dibujar capa superior con opacidad
-    ctx.globalAlpha = currentLayer.effects.opacity / 100;
-    ctx.drawImage(currentLayer.mask ? maskedLayerCanvas(currentLayer) : currentLayer.image, 0, 0);
-
-    const img = new Image();
-    img.onload = () => {
-        // Actualizar capa inferior con la fusión
-        belowLayer.image = img;
-        belowLayer.baseImage = img;
-        belowLayer.mask = null;
-        belowLayer.name = `${belowLayer.name} + ${currentLayer.name}`;
-
-        // Eliminar capa actual
-        layers.splice(activeLayerIndex, 1);
-        activeLayerIndex = activeLayerIndex - 1;
-
-        renderLayers();
-        composeLayers();
-    };
-    img.src = canvas.toDataURL();
-});
+document.getElementById('mergeLayer').addEventListener('click', () => trackEdit(mergeLayers()));
+document.getElementById('btnMergeLayers').addEventListener('click', () => trackEdit(mergeLayers(true)));
+document.getElementById('btnDuplicateLayer').addEventListener('click', () => duplicateLayerBtn.click());
 
 // ===== SELECTOR DE ÁREA PARA EFECTOS =====
 // (Variables moved to top)
@@ -3762,25 +3764,11 @@ applyAreaSelector.addEventListener('click', () => {
         applyAreaExtras(ctx, canvas.width, canvas.height, selMask, extraOpts);
     }
 
-    const img = new Image();
-    img.onload = () => {
-        // Aplicar el efecto en la capa activa (NO crear nueva capa)
-        if (layers.length === 0) {
-            createLayerFromImage(img, 'Capa 1');
-            activeLayerIndex = 0;
-        } else {
-            layers[activeLayerIndex].image = img;
-        }
-
-        renderLayers();
-        composeLayers();
-        layersPanel.classList.add('open');
-
-        areaSelectorOverlay.classList.remove('active');
-        pendingEffect = null;
-        areaSelectionData = null;
-    };
-    img.src = canvas.toDataURL();
+    commitLayerCanvas(canvas);
+    layersPanel.classList.add('open');
+    areaSelectorOverlay.classList.remove('active');
+    pendingEffect = null;
+    areaSelectionData = null;
 });
 
 cancelAreaSelector.addEventListener('click', () => {

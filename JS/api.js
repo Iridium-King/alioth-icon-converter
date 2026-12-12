@@ -39,23 +39,6 @@ filterColorEnabled.addEventListener('change', () => {
     }
 });
 
-// Función principal de búsqueda
-// Lógica de UI para Búsqueda en Bibliotecas
-let selectedLibStyle = '';
-const libSearchSettings = document.getElementById('libSearchSettings');
-
-filterCollection.addEventListener('change', () => {
-    libSearchSettings.style.display = filterCollection.value === 'lib-search' ? 'block' : 'none';
-});
-
-document.querySelectorAll('.lib-style-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        document.querySelectorAll('.lib-style-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedLibStyle = btn.dataset.style;
-    });
-});
-
 // ===== GEMINI QUERY EXPANSION — with cache =====
 // ══════════════════════════════════════════════════════════════
 //  MOTOR DE BÚSQUEDA v2 — traducción, progresivo, caché, preheat
@@ -105,6 +88,11 @@ async function searchIcons(query) {
     const style        = filterStyle.value;
     const color        = filterColor.value.replace('#', '%23');
     const fmt          = document.getElementById('filterFormat')?.value || 'all';
+    const all = collection === 'all';
+    const mac = collection === 'icons8-macos';
+    const useIconify = fmt !== 'png' && !mac;
+    const useIcons8 = fmt !== 'svg' && (all || mac);
+    const prefixes = all ? null : collection;
 
     // Caché por consulta y filtros.
     const cacheKey = `${query}|${collection}|${style}|${color}|${fmt}|${isMulticolor}`;
@@ -126,6 +114,7 @@ async function searchIcons(query) {
     };
 
     const pushIF = (icon) => {
+        if (!all && !collection.split(',').includes(icon.split(':')[0])) return;
         if (style === 'outline' && (icon.includes('fill') || icon.includes('solid'))) return;
         if (style === 'fill'    && (icon.includes('outline') || icon.includes('line'))) return;
         const pfx = icon.split(':')[0] || '';
@@ -150,9 +139,8 @@ async function searchIcons(query) {
     // ── Mientras Gemini responde, lanzamos Wave 0 con query crudo ─
     // (útil si query ya es en inglés — e.g. "home", "car")
     const wave0 = [];
-    if (fmt !== 'png') {
-        const pfx = collection !== 'all' && collection !== 'icons8-macos' ? collection : null;
-        wave0.push(ifSearch(query, pfx, 40).then(d => (d.icons||[]).forEach(pushIF)));
+    if (useIconify) {
+        wave0.push(ifSearch(query, prefixes, 40).then(d => (d.icons||[]).forEach(pushIF)));
     }
 
     // ── Esperar Gemini (normalmente ya está en caché = 0ms) ──────
@@ -169,17 +157,16 @@ async function searchIcons(query) {
 
     // ── WAVE 1: búsquedas con término inglés principal ───────────
     const wave1 = [];
-    if (fmt !== 'png') {
-        const pfx = collection !== 'all' && collection !== 'icons8-macos' ? collection : null;
-        wave1.push(ifSearch(englishQuery, pfx, 80).then(d => (d.icons||[]).forEach(pushIF)));
+    if (useIconify) {
+        wave1.push(ifSearch(englishQuery, prefixes, 80).then(d => (d.icons||[]).forEach(pushIF)));
         if (collection === 'all') {
             wave1.push(ifSearch(englishQuery, 'fluent-emoji-3d,fluent-emoji,logos,devicons,skill-icons,flat-color-icons', 50)
                 .then(d => (d.icons||[]).forEach(pushIF)));
         }
     }
 
-    if (fmt !== 'svg') {
-        ['color','fluency','ios','3d-fluency'].forEach(platform => {
+    if (useIcons8) {
+        (mac ? ['macos'] : ['color','fluency','ios','3d-fluency']).forEach(platform => {
             wave1.push(fetchWithTimeout(
                 fetch(`https://api.icons8.com/api/iconsets/v5/search?term=${encodeURIComponent(englishQuery)}&amount=40&platform=${platform}`)
                     .then(r => r.json()).then(d => {
@@ -192,7 +179,7 @@ async function searchIcons(query) {
             , 4500));
         });
 
-        wave1.push(fetchWithTimeout(
+        if (all) wave1.push(fetchWithTimeout(
             fetch(`https://www.iconarchive.com/search?q=${encodeURIComponent(englishQuery)}&page=1&xml=1`)
                 .then(r => r.text()).then(xml => {
                     if (!xml) return;
@@ -207,7 +194,7 @@ async function searchIcons(query) {
         , 4000));
     }
 
-    if (fmt !== 'png') {
+    if (all && fmt !== 'png') {
         wave1.push(fetchWithTimeout(
             fetch(`https://www.svgrepo.com/api/search?q=${encodeURIComponent(englishQuery)}&limit=40`)
                 .then(r => r.ok ? r.json() : {}).then(d => {
@@ -230,22 +217,21 @@ async function searchIcons(query) {
         const wave2 = [];
 
 
-        if (fmt !== 'png') {
+        if (useIconify) {
             const combined = extraTerms.slice(0,2).join(' ');
-            const pfx = collection !== 'all' && collection !== 'icons8-macos' ? collection : null;
-            wave2.push(ifSearch(combined, pfx, 50).then(d => (d.icons||[]).forEach(pushIF)));
+            wave2.push(ifSearch(combined, prefixes, 50).then(d => (d.icons||[]).forEach(pushIF)));
             if (collection === 'all') {
                 wave2.push(ifSearch(combined, 'logos,devicons,ph,tabler,material-symbols', 40)
                     .then(d => (d.icons||[]).forEach(pushIF)));
             }
             // Buscar cada sinónimo por separado también
             extraTerms.slice(0,3).forEach(t => {
-                wave2.push(ifSearch(t, pfx, 30).then(d => (d.icons||[]).forEach(pushIF)));
+                wave2.push(ifSearch(t, prefixes, 30).then(d => (d.icons||[]).forEach(pushIF)));
             });
         }
 
-        if (fmt !== 'svg') {
-            ['color','fluency'].forEach(platform => {
+        if (useIcons8) {
+            (mac ? ['macos'] : ['color','fluency']).forEach(platform => {
                 extraTerms.slice(0,3).forEach(t => {
                     wave2.push(fetchWithTimeout(
                         fetch(`https://api.icons8.com/api/iconsets/v5/search?term=${encodeURIComponent(t)}&amount=25&platform=${platform}`)
@@ -260,7 +246,7 @@ async function searchIcons(query) {
                 });
             });
 
-            wave2.push(fetchWithTimeout(
+            if (all) wave2.push(fetchWithTimeout(
                 fetch(`https://www.iconarchive.com/search?q=${encodeURIComponent(extraTerms[0])}&page=1&xml=1`)
                     .then(r => r.text()).then(xml => {
                         if (!xml) return;
@@ -276,7 +262,7 @@ async function searchIcons(query) {
         }
 
         // OpenMoji
-        if (fmt !== 'png') {
+        if (all && fmt !== 'png') {
             if (!window._openmojiData) {
                 wave2.push(fetchWithTimeout(
                     fetch('https://raw.githubusercontent.com/hfg-gmuend/openmoji/master/data/openmoji.json')

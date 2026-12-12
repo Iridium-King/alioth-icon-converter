@@ -4,14 +4,29 @@ import re
 import threading
 import time
 import urllib.request
+from datetime import date, datetime
 from pathlib import Path
 
 INACTIVE = {'deprecated', 'retired', 'suspended', 'disabled', 'unavailable', 'inactive', 'shutdown', 'deleted', 'decommissioned', 'offline', 'error'}
 PERMANENT = {'deprecated', 'retired', 'shutdown', 'deleted', 'decommissioned'}
 
 
+def retirement_due(value):
+    if not isinstance(value, str):
+        return False
+    value = ' '.join(value.replace(',', ' ').split())
+    match = re.search(r'\b\d{4}-\d{2}-\d{2}|\b[A-Za-z]+ \d{1,2} \d{4}\b|\b\d{1,2} [A-Za-z]+ \d{4}\b', value)
+    if match:
+        for fmt in ('%Y-%m-%d', '%B %d %Y', '%b %d %Y', '%d %B %Y', '%d %b %Y'):
+            try:
+                return datetime.strptime(match[0], fmt).date() <= date.today()
+            except ValueError:
+                continue
+    return False
+
+
 def metadata_state(entry):
-    if any(entry.get(field) for field in ('deprecation_date', 'deprecationDate', 'shutdown_date', 'retirement_date')):
+    if any(retirement_due(entry.get(field)) for field in ('deprecation_date', 'deprecationDate', 'shutdown_date', 'retirement_date')):
         return 'deprecated'
     for field in ('deprecated', 'is_deprecated', 'retired', 'suspended', 'disabled'):
         if entry.get(field) is True:
@@ -40,7 +55,8 @@ class ModelHealth:
             saved = json.loads(self.path.read_text(encoding='utf-8'))
             self.blocked = {key: value for key, value in saved.items()
                             if isinstance(key, str) and len(key) < 300 and isinstance(value, dict)
-                            and isinstance(value.get('until'), (float, int)) and isinstance(value.get('reason'), str)}
+                            and isinstance(value.get('until'), (float, int)) and isinstance(value.get('reason'), str)
+                            and not (value.get('source') in ('schedule', 'metadata') and not value['until'])}
         except (OSError, ValueError, TypeError, AttributeError):
             pass
 
@@ -101,7 +117,7 @@ class ModelHealth:
                 continue
             ident = html.unescape(re.sub('<[^>]+>', '', cells[0])).strip()
             retirement = html.unescape(re.sub('<[^>]+>', '', cells[2])).strip()
-            if ident and re.search(r'\b20\d\d\b', retirement):
+            if ident and retirement_due(retirement):
                 retired.add(ident)
         if not rows:
             raise ValueError('El calendario de retiro no pudo leerse.')

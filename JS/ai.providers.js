@@ -16,12 +16,19 @@ async function aiRequest(route, body = {}, options = {}) {
     if (route === 'generate' && !options.singleAttempt && !aiBridge.nativeFallback) return generateWithLegacyFallback(body, options);
     if (route === 'generate' && !options.singleAttempt) hideGenerationHelp();
     const controller = new AbortController();
-    const abort = () => controller.abort();
+    const abort = () => {
+        if (controller.signal.aborted) return;
+        controller.abort();
+        if (route === 'generate' && body.requestId) {
+            aiRequest('cancel-generation', { requestId: body.requestId }, { timeout: 5000 })
+                .catch(() => aiFeedback('generationStatus', 'No se pudo confirmar la cancelación en el servidor local.', true));
+        }
+    };
     options.signal?.addEventListener('abort', abort, { once: true });
     if (options.signal?.aborted) controller.abort();
     const timer = setTimeout(abort, options.timeout || 180000);
     let polling = false, progressTimer;
-    if (route === 'generate' && aiBridge.progress && !options.singleAttempt) {
+    if (route === 'generate' && aiBridge.progress && !options.singleAttempt && !controller.signal.aborted) {
         body = { ...body, requestId: Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('') };
         progressTimer = setInterval(async () => {
             if (polling || controller.signal.aborted) return;
@@ -35,7 +42,7 @@ async function aiRequest(route, body = {}, options = {}) {
     try {
         const response = await fetch(`/api/ai/${route}`, {
             method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Alioth-Client': 'icon-editor' },
-            body: JSON.stringify(body), signal: controller.signal
+            body: JSON.stringify(body), signal: controller.signal, keepalive: route === 'cancel-generation'
         });
         const data = await response.json();
         if (route === 'generate' && data.steps) reportGenerationSteps(data.steps, options);
@@ -194,7 +201,10 @@ function updateModelSelectors() {
     const provider = aiElement('generationProvider');
     const previousProvider = provider.value;
     provider.replaceChildren(new Option('Automático · prioridad Gemini', 'auto'));
-    for (const key of aiBridge.configured) provider.add(new Option(providerNames[key], key));
+    for (const key of aiBridge.configured) {
+        if (key === 'custom' && aiElement('generationReference').checked) continue;
+        provider.add(new Option(providerNames[key], key));
+    }
     provider.value = Array.from(provider.options).some(o => o.value === previousProvider) ? previousProvider : 'auto';
     for (const [id, capability, reference] of [
         ['generationModel', 'image', aiElement('generationReference').checked],
